@@ -55,11 +55,17 @@ class ProjectFeature {
   async selectProject() {
     if (this.busy) { vscode.window.showWarningMessage('Arkon: hay una tarea en curso. Detenla antes de cambiar de proyecto.'); return; }
     const folders = (vscode.workspace.workspaceFolders || []).filter(f => { try { return fs.statSync(f.uri.fsPath).isDirectory(); } catch { return false; } });
-    const choices = folders.map(f => ({label: f.name, description: f.uri.fsPath, path: f.uri.fsPath}));
+    const choices = [];
+    // Si el chat usa un proyecto que no está abierto en el editor, ofrece abrirlo para que coincidan.
+    if (this.project && !this.projectInWindow) {
+      choices.push({label: `$(window) Abrir «${path.basename(this.project)}» en el editor`, description: 'Para que el chat y el editor muestren el mismo proyecto', path: this.project, kind2: 'openCurrent'});
+    }
+    choices.push(...folders.map(f => ({label: f.name, description: f.uri.fsPath, path: f.uri.fsPath})));
     choices.push({label: '$(folder-opened) Elegir carpeta local…', path: null, kind2: 'pick'});
     if (this.manualRoot) choices.push({label: '$(sync) Detección automática', description: 'Usar la carpeta abierta en VS Code', path: null, kind2: 'auto'});
     const selected = await vscode.window.showQuickPick(choices, {placeHolder: 'Proyecto que Arkon utilizará en esta ventana'});
     if (!selected) return;
+    if (selected.kind2 === 'openCurrent') { await this.openInEditor(selected.path, 'here'); return; }
     if (selected.kind2 === 'auto') this.manualRoot = '';
     else if (selected.path) this.manualRoot = selected.path;
     else {
@@ -68,8 +74,43 @@ class ProjectFeature {
       if (picked[0].scheme !== 'file' || !fs.existsSync(picked[0].fsPath)) { vscode.window.showErrorMessage('La carpeta no es accesible desde el host de Arkon.'); return; }
       this.manualRoot = picked[0].fsPath;
     }
+    // Una carpeta que no está abierta: abrirla también en el editor (según duoAI.openProjectInEditor).
+    if (this.manualRoot && !this.isOpenInWindow(this.manualRoot)) {
+      const how = await this.askOpenInEditor(this.manualRoot);
+      if (how === 'here' || how === 'new') { await this.openInEditor(this.manualRoot, how); return; }
+      if (how === 'cancel') { this.manualRoot = this.context.workspaceState.get('arkon.manualRoot', ''); return; }
+    }
     await this.context.workspaceState.update('arkon.manualRoot', this.manualRoot);
     this.syncProject();
+  }
+
+  /** ¿La carpeta está abierta en esta ventana (como carpeta del espacio de trabajo)? */
+  isOpenInWindow(dir) {
+    const target = path.resolve(dir);
+    return (vscode.workspace.workspaceFolders || []).some(f => f.uri.scheme === 'file' && path.resolve(f.uri.fsPath) === target);
+  }
+  get projectInWindow() {
+    return !this.project || this.isOpenInWindow(this.project);
+  }
+  /** 'here' | 'new' | 'chat'. En el editor Arkon el chat y el editor siempre van juntos. */
+  async askOpenInEditor(dir) {
+    let mode = cfg().get('openProjectInEditor', 'auto');
+    if (mode === 'auto') mode = isArkonEditor() ? 'always' : 'ask';
+    if (mode === 'always') return 'here';
+    if (mode === 'never') return 'chat';
+    const name = path.basename(dir);
+    const pick = await vscode.window.showInformationMessage(
+      `¿Abrir «${name}» también en el editor? Así el chat y los archivos que ves serán del mismo proyecto.`,
+      {modal: true}, 'Abrir en esta ventana', 'Abrir en una ventana nueva', 'Solo en el chat');
+    if (pick === 'Abrir en esta ventana') return 'here';
+    if (pick === 'Abrir en una ventana nueva') return 'new';
+    if (pick === 'Solo en el chat') return 'chat';
+    return 'cancel';
+  }
+  async openInEditor(dir, how) {
+    // Al abrir la carpeta, la ventana se recarga y Arkon la detecta sola: ya no hace falta la selección manual.
+    if (how === 'here') { this.manualRoot = ''; await this.context.workspaceState.update('arkon.manualRoot', ''); }
+    await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(dir), {forceNewWindow: how === 'new'});
   }
 
   async clearHistory() {

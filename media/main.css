@@ -364,3 +364,6 @@ a.btn { text-decoration: none; display: inline-block; }
 .card-head > .card-tools { margin-left: auto; flex-shrink: 0; display: flex; align-items: center; gap: 2px; }
 .card-head .tool { white-space: nowrap; }
 @media (max-width: 380px) { .card-head > .card-meta { display: none; } }
+
+/* El proyecto del chat no es el que está abierto en el editor */
+#project.outside #projectname::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--vscode-editorWarning-foreground, #cca700); vertical-align: middle; }

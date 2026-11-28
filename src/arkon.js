@@ -157,7 +157,7 @@ class Arkon {
   push() {
     const usage = this.usageToday();
     this.post({
-      type: 'snapshot', version: VERSION, nativeVoice: this.nativeVoice, inArkonEditor: isArkonEditor(),
+      type: 'snapshot', version: VERSION, nativeVoice: this.nativeVoice, projectInWindow: this.projectInWindow, inArkonEditor: isArkonEditor(),
       project: this.project ? path.basename(this.project) : '', projectPath: this.project,
       messages: this.withImageUris(this.messages), pending: this.pending, state: this.state, paused: this.paused,
       contextSize: this.contextText.length, startedAt: this.startedAt, progress: this.progress,

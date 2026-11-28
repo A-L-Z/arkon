@@ -1,5 +1,10 @@
 # Historial de cambios
 
+## 4.3.0
+- Al elegir en el chat un proyecto que no está abierto, Arkon ofrece abrirlo también en el editor: en esta ventana, en una nueva o solo en el chat. En el editor Arkon se abre directamente, así que el chat y el editor siempre coinciden.
+- Si el chat usa un proyecto distinto al abierto, el nombre del proyecto muestra un punto de aviso y el selector ofrece "Abrir en el editor".
+- Ajuste nuevo: `duoAI.openProjectInEditor` (auto, preguntar, siempre o nunca).
+
 ## 4.2.0
 - Dentro del editor Arkon, barra inferior tipo Zed con botones para archivos, búsqueda, git, depuración, extensiones, terminal, chat y ajustes.
 - Las tarjetas del chat ya no parten sus botones cuando el panel es estrecho.

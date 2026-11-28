@@ -1055,7 +1055,11 @@
   function render(force) {
     const d = snap, box = $('thread');
     $('projectname').textContent = d.project || 'Sin proyecto';
-    $('project').title = d.projectPath ? d.projectPath + ' — cambiar proyecto' : 'Seleccionar proyecto';
+    const outside = !!d.projectPath && d.projectInWindow === false;
+    $('project').classList.toggle('outside', outside);
+    $('project').title = !d.projectPath ? 'Seleccionar proyecto'
+      : outside ? d.projectPath + ' — no está abierto en el editor. Pulsa para abrirlo o cambiar de proyecto.'
+      : d.projectPath + ' — cambiar proyecto';
     const br = $('branch');
     br.replaceChildren();
     if (d.git && d.git.isRepo && d.git.branch) { br.append(icon('branch'), el('span', null, d.git.branch)); br.title = 'Rama actual'; }

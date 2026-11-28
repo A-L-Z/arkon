@@ -1,0 +1,49 @@
+# Historial de cambios
+
+## 4.2.0
+- Dentro del editor Arkon, barra inferior tipo Zed con botones para archivos, búsqueda, git, depuración, extensiones, terminal, chat y ajustes.
+- Las tarjetas del chat ya no parten sus botones cuando el panel es estrecho.
+
+## 4.1.0
+- Dictado nativo en el editor Arkon: el micrófono graba directamente en el chat y Whisper transcribe en tu computadora, sin abrir ningún archivo. En VS Code normal se mantiene el dictado del editor.
+- Ajustes nuevos: `duoAI.voiceInput`, `duoAI.voiceModel` (tiny, base o small) y `duoAI.voiceLanguage`.
+- En el editor Arkon, el chat se abre a la derecha al iniciar.
+
+## 4.0.0
+Primera versión pública.
+- El código se dividió en módulos (`src/features/`) y las pruebas se incluyeron en el proyecto: `npm test` ejecuta más de 180 pruebas.
+- Seguridad:
+  - Las menciones y el panel ya no pueden leer archivos fuera del proyecto.
+  - Los archivos `.env` y de claves no se pueden mencionar.
+  - Los comandos de los agentes solo se configuran en los Ajustes de usuario.
+  - Arkon no se activa en carpetas que no sean de confianza.
+  - En Windows, los argumentos se escapan de forma segura.
+- Al cambiar el identificador de la extensión se conservan el historial, la memoria y los ajustes.
+- Icono nuevo, licencia MIT y empaquetado con revisión automática de datos personales y claves.
+
+## 3.6.1
+- Dictado en vivo: el texto aparece en el chat mientras hablas, y el micrófono funciona como interruptor.
+- Menciones con @: navegación por carpetas, búsqueda en todo el proyecto, menciones de carpetas completas y botón @ con selección múltiple.
+
+## 3.6.0
+- Cola de tareas, comandos rápidos (`/fix`, `/test`, `/explica`…), revisión por bloques y dictado por voz.
+
+## 3.5.0
+- Modo Equipo: Claude divide el trabajo, y Codex y Grok lo ejecutan en paralelo. Escalado de los problemas que se repiten.
+- Adjuntos: PDF, Word, Excel, PowerPoint, código y texto.
+
+## 3.4.0
+- Las preguntas se responden en el chat sin crear archivos.
+- Estado real de cada agente, con botones Probar e Iniciar sesión.
+
+## 3.3.0
+- Integración con Grok Build y agentes personalizados. Análisis de imágenes.
+
+## 3.2.0
+- Asistente de primera configuración, errores explicados en español, Pull Requests, una rama por tarea y límite diario de tokens.
+
+## 3.1.0
+- Ruteo automático según el tamaño de la tarea, menciones con @, verificación automática, ocultamiento de secretos y servidores locales.
+
+## 3.0.0
+- Revisión de cambios en el editor (aceptar o deshacer por archivo), puntos de control, subida a GitHub y skills compartidas.

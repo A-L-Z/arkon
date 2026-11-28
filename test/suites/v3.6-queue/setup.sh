@@ -1,0 +1,4 @@
+rm -rf proj home /tmp/t7-store /tmp/t7_* && mkdir -p home proj/src && cd proj && git init -q -b main && git config user.email t@t && git config user.name T && \
+python3 -c "
+L=['// app']+['const A = 1;']+['// linea %d'%i for i in range(3,19)]+['const B = 10;']+['// fin']
+open('src/app.js','w').write('\n'.join(L))" && echo '{"name":"proj","scripts":{"test":"node -e \"process.exit(0)\""}}' > package.json && git add -A && git commit -qm init && echo READY

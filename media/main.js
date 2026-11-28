@@ -1,0 +1,1174 @@
+// Arkon — lógica de la interfaz del chat (webview).
+(function () {
+  'use strict';
+  const vscode = acquireVsCodeApi();
+  const $ = id => document.getElementById(id);
+  const post = (type, extra) => vscode.postMessage(Object.assign({type}, extra || {}));
+  let voiceStatus = ''; // texto del cuadro mientras se graba o transcribe
+  const BT = String.fromCharCode(96);
+
+  // ---------- íconos lineales (monocromos, heredan el color del texto) ----------
+  const ICONS = {
+    arrowUp: '<svg viewBox="0 0 16 16"><path d="M8 13V3.5M3.75 7.5 8 3.25l4.25 4.25"/></svg>',
+    stop: '<svg viewBox="0 0 16 16"><rect x="4.25" y="4.25" width="7.5" height="7.5" rx="1" fill="currentColor" stroke="none"/></svg>',
+    folder: '<svg viewBox="0 0 16 16"><path d="M1.75 4.25v8.5h12.5v-7H7.6L6.1 4.25z"/></svg>',
+    chevron: '<svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>',
+    copy: '<svg viewBox="0 0 16 16"><rect x="5.25" y="5.25" width="8" height="8" rx="1.25"/><path d="M10.75 5.25V3.5a.75.75 0 0 0-.75-.75H3.5a.75.75 0 0 0-.75.75V10a.75.75 0 0 0 .75.75h1.75"/></svg>',
+    check: '<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>',
+    expand: '<svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>',
+    collapse: '<svg viewBox="0 0 16 16"><path d="m4 10 4-4 4 4"/></svg>',
+    branch: '<svg viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-5.5 4"/></svg>',
+    undo: '<svg viewBox="0 0 16 16"><path d="M5.5 4 2.75 6.75 5.5 9.5"/><path d="M3 6.75h6.25a3.75 3.75 0 0 1 0 7.5H7"/></svg>',
+    diff: '<svg viewBox="0 0 16 16"><path d="M5 2.5v6M2 5.5h6M8 12.5h6"/></svg>',
+    play: '<svg viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5z"/></svg>',
+    globe: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.75"/><path d="M2.25 8h11.5M8 2.25c1.6 1.6 2.4 3.5 2.4 5.75S9.6 12.15 8 13.75M8 2.25C6.4 3.85 5.6 5.75 5.6 8s.8 4.15 2.4 5.75"/></svg>',
+    panel: '<svg viewBox="0 0 16 16"><rect x="2" y="2.75" width="12" height="10.5" rx="1.25"/><path d="M2 5.75h12"/></svg>',
+    warn: '<svg viewBox="0 0 16 16"><path d="M8 2.5 14 13H2z"/><path d="M8 6.5v3M8 11.25v.01"/></svg>',
+    x: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.75"/><path d="m6 6 4 4M10 6l-4 4"/></svg>',
+    dot: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>',
+    image: '<svg viewBox="0 0 16 16"><rect x="2" y="2.75" width="12" height="10.5" rx="1.5"/><circle cx="5.75" cy="6.25" r="1.1"/><path d="m2.5 12 3.75-3.75 2.5 2.5 2-2L14 12"/></svg>',
+    clip: '<svg viewBox="0 0 16 16"><path d="M13 7.5 8 12.5a3.2 3.2 0 0 1-4.5-4.5l5.25-5.25a2.1 2.1 0 0 1 3 3L6.5 11a1 1 0 0 1-1.5-1.5L10 4.5"/></svg>',
+    file: '<svg viewBox="0 0 16 16"><path d="M4 1.75h5L12.25 5v9.25H4z"/><path d="M9 1.75V5h3.25"/></svg>',
+    mic: '<svg viewBox="0 0 16 16"><rect x="5.75" y="1.75" width="4.5" height="8" rx="2.25"/><path d="M3.5 7.75a4.5 4.5 0 0 0 9 0M8 12.25v2"/></svg>',
+    queue: '<svg viewBox="0 0 16 16"><path d="M2.5 4h8M2.5 8h8M2.5 12h5M12.5 9.5v5M10 12h5"/></svg>',
+    up: '<svg viewBox="0 0 16 16"><path d="M8 12.5v-9M4.5 7 8 3.5 11.5 7"/></svg>',
+    at: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.6"/><path d="M10.6 8v1.1a1.9 1.9 0 0 0 3.8 0V8A6.4 6.4 0 1 0 11 13.3"/></svg>',
+    external: '<svg viewBox="0 0 16 16"><path d="M9 2.75h4.25V7M13 3 7.5 8.5M11.5 9.5v3.25a.75.75 0 0 1-.75.75h-7.5a.75.75 0 0 1-.75-.75v-7.5a.75.75 0 0 1 .75-.75H6.5"/></svg>'
+  };
+  function icon(name, cls) {
+    const s = document.createElement('span');
+    s.className = 'ico' + (cls ? ' ' + cls : '');
+    s.innerHTML = ICONS[name] || '';
+    return s;
+  }
+  function hydrateIcons(root) {
+    root.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = ICONS[el.dataset.icon] || ''; });
+  }
+  hydrateIcons(document);
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = text;
+    return e;
+  }
+  function button(label, cls, onClick, title) {
+    const b = el('button', cls, label);
+    if (title) b.title = title;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  // ---------- Markdown mínimo y seguro (solo textContent, sin innerHTML) ----------
+  const INLINE = new RegExp('(' + BT + '[^' + BT + ']+' + BT + '|\\*\\*[^*]+\\*\\*)');
+  const URL_RE = /(https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?[^\s)`'"<>]*)/;
+  function linkChip(url) {
+    const clean = url.replace('0.0.0.0', 'localhost').replace(/[.,;:]+$/, '');
+    const chip = el('span', 'urlchip');
+    const a = el('button', 'urltext', clean.replace(/^https?:\/\//, ''));
+    a.title = 'Abrir dentro de VS Code';
+    a.addEventListener('click', () => post('serverOpen', {url: clean, where: 'inside'}));
+    chip.append(a,
+      toolBtn('copy', '', () => post('copy', {text: clean}), 'Copiar dirección'),
+      toolBtn('external', '', () => post('serverOpen', {url: clean, where: 'external'}), 'Abrir en el navegador'));
+    return chip;
+  }
+  function inline(parent, text) {
+    String(text).split(INLINE).forEach(part => {
+      if (!part) return;
+      const inner = part.length > 2 && part[0] === BT && part[part.length - 1] === BT ? part.slice(1, -1) : null;
+      if (inner && URL_RE.test(inner) && inner.match(URL_RE)[0] === inner) { parent.append(linkChip(inner)); return; }
+      if (inner === null && !part.startsWith('**') && URL_RE.test(part)) {
+        part.split(URL_RE).forEach((p2, i) => { if (!p2) return; if (i % 2) parent.append(linkChip(p2)); else parent.append(document.createTextNode(p2)); });
+        return;
+      }
+      if (part.length > 2 && part[0] === BT && part[part.length - 1] === BT) parent.append(el('code', null, part.slice(1, -1)));
+      else if (part.startsWith('**') && part.endsWith('**') && part.length > 4) parent.append(el('strong', null, part.slice(2, -2)));
+      else parent.append(document.createTextNode(part));
+    });
+  }
+  const FILE_RE = new RegExp('^(' + BT + '[^' + BT + ']+' + BT + '|\\S+)\\s*[—–:-]+\\s*(crear|nuevo|modificar|editar|actualizar|eliminar|borrar)\\b\\s*:?\\s*(.*)$', 'i');
+  const OPS = {crear: 'Crear', nuevo: 'Crear', modificar: 'Modificar', editar: 'Modificar', actualizar: 'Modificar', eliminar: 'Eliminar', borrar: 'Eliminar'};
+
+  function markdown(text) {
+    const root = el('div', 'md');
+    const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+    const info = {files: 0};
+    let section = '', list = null, listType = '', para = null, i = 0;
+    const closeBlocks = () => { list = null; listType = ''; para = null; };
+    while (i < lines.length) {
+      const line = lines[i];
+      const fence = line.trim().startsWith(BT + BT + BT);
+      if (fence) {
+        closeBlocks();
+        const code = [];
+        i++;
+        while (i < lines.length && !lines[i].trim().startsWith(BT + BT + BT)) code.push(lines[i++]);
+        i++;
+        const pre = el('pre'); pre.append(el('code', null, code.join('\n'))); root.append(pre);
+        continue;
+      }
+      if (!line.trim()) { closeBlocks(); i++; continue; }
+      let m = /^\s{0,3}(#{1,6})\s+(.*)$/.exec(line);
+      if (m) {
+        closeBlocks();
+        section = m[2].replace(/[*#]/g, '').trim().toLowerCase();
+        const h = el('h' + Math.min(4, Math.max(2, m[1].length))); inline(h, m[2].replace(/\*\*/g, '')); root.append(h);
+        i++; continue;
+      }
+      const indent = (/^(\s*)/.exec(line)[1] || '').length;
+      const bullet = /^\s*[-*+]\s+(.*)$/.exec(line);
+      const ordered = /^\s*(\d+)[.)]\s+(.*)$/.exec(line);
+      if (bullet || ordered) {
+        para = null;
+        const content = bullet ? bullet[1] : ordered[2];
+        // Sub-elemento indentado dentro de la lista actual
+        if (indent >= 2 && list && list.lastElementChild) {
+          const parentLi = list.lastElementChild;
+          let sub = parentLi.querySelector(':scope > ul');
+          if (!sub) { sub = el('ul'); parentLi.append(sub); }
+          const li = el('li'); inline(li, content); sub.append(li);
+          i++; continue;
+        }
+        const type = bullet ? 'ul' : 'ol';
+        if (!list || listType !== type) {
+          list = el(type); listType = type;
+          if (ordered && ordered[1] !== '1') list.setAttribute('start', ordered[1]);
+          if (bullet && /archivo/.test(section)) list.classList.add('files');
+          root.append(list);
+        }
+        const li = el('li');
+        const fm = bullet && list.classList.contains('files') ? FILE_RE.exec(content) : null;
+        if (fm) {
+          info.files++;
+          li.append(el('span', 'op', OPS[fm[2].toLowerCase()] || fm[2]));
+          const rest = el('span', 'rest'); inline(rest, fm[1] + (fm[3] ? ' — ' + fm[3] : '')); li.append(rest);
+        } else {
+          if (list.classList.contains('files')) info.files++;
+          inline(li, content);
+        }
+        list.append(li);
+        i++; continue;
+      }
+      // Texto de continuación dentro de un elemento de lista
+      if (list && indent >= 2 && list.lastElementChild) {
+        list.lastElementChild.append(document.createTextNode(' '));
+        inline(list.lastElementChild, line.trim());
+        i++; continue;
+      }
+      list = null; listType = '';
+      if (!para) { para = el('p'); root.append(para); } else para.append(document.createTextNode('\n'));
+      inline(para, line);
+      i++;
+    }
+    return {node: root, info};
+  }
+
+  // ---------- estado de la vista ----------
+  const saved = vscode.getState() || {};
+  let snap = {messages: [], state: 'idle', pending: null, project: '', contextSize: 0, paused: false, skills: [], git: {}, usage: {}};
+  let revision = {open: false, text: '', planId: null};
+  const expanded = new Set(saved.expanded || []);
+  const gitDraft = {};
+  let renderedKey = '';
+  let view = 'chat';
+
+  function persistState() {
+    vscode.setState({draft: $('input').value, expanded: Array.from(expanded).slice(-50)});
+  }
+
+  // ---------- compositor ----------
+  const input = $('input');
+  input.value = saved.draft || '';
+  function autosize() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 200) + 'px'; }
+  input.addEventListener('input', () => { autosize(); persistState(); updateComposer(); });
+  // ---------- imágenes ----------
+  function sendFile(f) {
+    if (!f) return;
+    const isImg = /^image\/(png|jpeg|webp|gif)$/.test(f.type);
+    const r = new FileReader();
+    r.onload = () => { const data = String(r.result).split(',')[1] || ''; post(isImg ? 'attachImage' : 'attachFile', {name: f.name || (isImg ? 'captura.png' : 'archivo'), mime: f.type || '', data}); };
+    r.readAsDataURL(f);
+  }
+  $('attach').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', e => { Array.from(e.target.files || []).forEach(sendFile); e.target.value = ''; });
+  input.addEventListener('paste', e => {
+    const items = Array.from((e.clipboardData && e.clipboardData.items) || []).filter(i => i.kind === 'file');
+    if (items.length) { e.preventDefault(); items.forEach(i => sendFile(i.getAsFile())); }
+  });
+  const box = $('composebox');
+  box.addEventListener('dragover', e => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) { e.preventDefault(); box.classList.add('drop'); } });
+  box.addEventListener('dragleave', () => box.classList.remove('drop'));
+  box.addEventListener('drop', e => { box.classList.remove('drop'); const fs2 = Array.from((e.dataTransfer && e.dataTransfer.files) || []); if (fs2.length) { e.preventDefault(); fs2.forEach(sendFile); } });
+  function renderThumbs() {
+    const t = $('thumbs'), list = snap.attachments || [];
+    t.replaceChildren();
+    t.classList.toggle('hidden', !list.length);
+    for (const a of list) {
+      const rm = el('button', 'thumb-x'); rm.title = 'Quitar'; rm.setAttribute('aria-label', 'Quitar ' + a.name); rm.append(icon('x'));
+      rm.addEventListener('click', () => post('removeAttachment', {id: a.id}));
+      if (a.kind === 'doc') {
+        const ch = el('div', 'filechip' + (a.reading ? ' reading' : ''));
+        ch.title = a.note || a.name;
+        const meta = el('span', 'fc-meta', a.reading ? 'Leyendo…' : a.size + (a.note && /No se pudo|binario/.test(a.note) ? ' · se abrirá desde su ruta' : ''));
+        const txt = el('span', 'fc-text'); txt.append(el('span', 'fc-name', a.name), meta);
+        ch.append(icon('file'), txt, rm);
+        t.append(ch);
+        continue;
+      }
+      const th = el('div', 'thumb');
+      const img = el('img'); img.src = a.uri; img.alt = a.name;
+      th.append(img, rm);
+      t.append(th);
+    }
+  }
+
+  // ---------- autocompletado de @menciones ----------
+  const mbox = $('mentions');
+  let mItems = [], mIndex = 0, mSeq = 0, mStart = -1, mTimer = null;
+  function mentionToken() {
+    const pos = input.selectionStart, before = input.value.slice(0, pos);
+    const m = /(^|\s)@([^\s@]*)$/.exec(before);
+    return m ? {start: pos - m[2].length - 1, q: m[2]} : null;
+  }
+  function closeMentions() { mbox.classList.add('hidden'); mItems = []; mStart = -1; }
+  function paintMentions() {
+    mbox.replaceChildren();
+    if (!mItems.length) { closeMentions(); return; }
+    mItems.forEach((it, i) => {
+      const row = el('div', 'mitem' + (i === mIndex ? ' active' : ''));
+      row.setAttribute('role', 'option');
+      row.append(icon(it.folder ? 'folder' : (it.label.startsWith('@') || it.label.startsWith('/') ? 'dot' : 'file'), 'micon'), el('span', 'mlabel', it.label), el('span', 'mdetail', it.detail || ''));
+      if (it.folder) row.title = 'Enter: entrar a la carpeta · escribe un espacio para mencionarla completa';
+      row.addEventListener('mousedown', e => { e.preventDefault(); pickMention(i); });
+      mbox.append(row);
+    });
+    mbox.classList.remove('hidden');
+    const act = mbox.querySelector('.mitem.active'); if (act && act.scrollIntoView) act.scrollIntoView({block: 'nearest'});
+  }
+  function pickMention(i) {
+    const it = mItems[i]; if (!it || mStart < 0) return;
+    const pos = input.selectionStart;
+    const ins = cmdMode ? it.value : '@' + it.value + (it.folder ? '' : ' ');
+    input.value = input.value.slice(0, mStart) + ins + input.value.slice(pos);
+    const caret = mStart + ins.length;
+    input.setSelectionRange(caret, caret);
+    closeMentions(); autosize(); persistState(); updateComposer(); input.focus();
+    if (it.folder && !cmdMode) queryMentions(); // entra a la carpeta y muestra su contenido
+  }
+  const COMMANDS = [
+    {value: '/fix ', label: '/fix', detail: 'Arregla los errores del panel de Problemas'},
+    {value: '/test', label: '/test', detail: 'Ejecuta las pruebas o la compilación ahora'},
+    {value: '/explica ', label: '/explica', detail: 'Explica algo del proyecto en el chat'},
+    {value: '/ask ', label: '/ask', detail: 'Pregunta sin modificar archivos'},
+    {value: '/commit', label: '/commit', detail: 'Commit y subir a GitHub'},
+    {value: '/run', label: '/run', detail: 'Arranca el proyecto'},
+    {value: '/deshacer', label: '/deshacer', detail: 'Deshace los últimos cambios'},
+    {value: '/nuevo', label: '/nuevo', detail: 'Nueva conversación'},
+    {value: '/ayuda', label: '/ayuda', detail: 'Lista de comandos'}
+  ];
+  let cmdMode = false;
+  function queryMentions() {
+    const before = input.value.slice(0, input.selectionStart);
+    const cm = /^\/([a-záéíóúñ]*)$/i.exec(before);
+    if (cm) {
+      cmdMode = true; mStart = 0;
+      mItems = COMMANDS.filter(c => c.label.slice(1).startsWith(cm[1].toLowerCase())); mIndex = 0; paintMentions();
+      return;
+    }
+    cmdMode = false;
+    const tok = mentionToken();
+    if (!tok) { closeMentions(); return; }
+    mStart = tok.start;
+    clearTimeout(mTimer);
+    mTimer = setTimeout(() => post('mentionQuery', {q: tok.q, seq: ++mSeq}), 90);
+  }
+  input.addEventListener('input', queryMentions);
+  input.addEventListener('blur', () => setTimeout(closeMentions, 120));
+  input.addEventListener('keydown', e => {
+    if (!mbox.classList.contains('hidden') && mItems.length) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); mIndex = (mIndex + 1) % mItems.length; paintMentions(); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); mIndex = (mIndex - 1 + mItems.length) % mItems.length; paintMentions(); return; }
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pickMention(mIndex); return; }
+      if (e.key === 'Escape') { e.preventDefault(); closeMentions(); return; }
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
+  });
+  $('send').addEventListener('click', () => { if (isBusy() && !input.value.trim()) post('stop'); else submit(); });
+  $('mic').addEventListener('click', () => micClick());
+  $('pickfiles').addEventListener('click', () => post('pickFiles'));
+  // Dictado en vivo: lo que dices aparece en el cuadro de texto
+  let dictBase = null;
+  function setDictating(on) {
+    const mic = $('mic');
+    mic.classList.toggle('recording', on);
+    mic.title = on ? 'Terminar dictado (el texto queda en el chat)' : 'Dictar por voz';
+    mic.setAttribute('aria-label', mic.title);
+    mic.setAttribute('aria-pressed', String(on));
+  }
+  function dictJoin(text) { const b = dictBase || ''; return b + (b && text && !/\s$/.test(b) ? ' ' : '') + (text || ''); }
+
+  // Voz en el editor Arkon: el panel graba con el micrófono y Arkon transcribe en esta computadora (Whisper).
+  // En VS Code normal el panel no tiene micrófono, así que se usa el dictado del editor.
+  const rec = {stream: null, ctx: null, src: null, node: null, chunks: [], rate: 48000, started: 0, timer: null, busy: false};
+  const MAX_SECONDS = 300;
+  function setVoiceStatus(text) { voiceStatus = text; updateComposer(); }
+  function setVoiceBusy(on) {
+    rec.busy = on;
+    const mic = $('mic');
+    mic.classList.toggle('transcribing', on);
+    if (on) { mic.title = 'Transcribiendo…'; mic.setAttribute('aria-label', mic.title); }
+  }
+  async function micClick() {
+    if (rec.busy) return;
+    if (!snap.nativeVoice) { post('dictate'); return; }
+    if (rec.stream) { stopRecording(true); return; }
+    try {
+      rec.stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
+    } catch (e) {
+      rec.stream = null;
+      post('voiceError', {name: (e && e.name) || ''});
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    rec.ctx = new AC();
+    rec.rate = rec.ctx.sampleRate;
+    rec.chunks = [];
+    rec.src = rec.ctx.createMediaStreamSource(rec.stream);
+    rec.node = rec.ctx.createScriptProcessor(4096, 1, 1);
+    rec.node.onaudioprocess = ev => { rec.chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0))); };
+    rec.src.connect(rec.node);
+    rec.node.connect(rec.ctx.destination);
+    dictBase = input.value;
+    setDictating(true);
+    rec.started = Date.now();
+    const tick = () => {
+      const sec = Math.floor((Date.now() - rec.started) / 1000);
+      setVoiceStatus('Escuchando… ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') + '  ·  micrófono para terminar, Esc para cancelar');
+      if (sec >= MAX_SECONDS) stopRecording(true);
+    };
+    tick();
+    rec.timer = setInterval(tick, 500);
+  }
+  function stopRecording(send) {
+    clearInterval(rec.timer);
+    try { if (rec.node) rec.node.disconnect(); if (rec.src) rec.src.disconnect(); } catch (e) {}
+    try { rec.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    try { if (rec.ctx) rec.ctx.close(); } catch (e) {}
+    const chunks = rec.chunks, rate = rec.rate;
+    rec.stream = rec.ctx = rec.src = rec.node = null;
+    rec.chunks = [];
+    const samples = chunks.reduce((n, c) => n + c.length, 0);
+    if (!send || samples < rate * 0.3) {
+      setDictating(false);
+      setVoiceStatus('');
+      input.value = dictBase === null ? input.value : dictBase;
+      dictBase = null;
+      autosize(); updateComposer();
+      return;
+    }
+    setVoiceBusy(true);
+    setVoiceStatus('Transcribiendo en tu computadora…');
+    post('voiceAudio', {data: toBase64(encodeWav(chunks, rate, 16000))});
+  }
+  /** Une los fragmentos, baja a 16 kHz (lo que usa Whisper) y crea un WAV PCM de 16 bits mono. */
+  function encodeWav(chunks, fromRate, toRate) {
+    const total = chunks.reduce((n, c) => n + c.length, 0);
+    const all = new Float32Array(total);
+    let off = 0;
+    for (const c of chunks) { all.set(c, off); off += c.length; }
+    const ratio = fromRate / toRate;
+    const outLen = Math.floor(total / ratio);
+    const pcm = new Int16Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const pos = i * ratio, i0 = Math.floor(pos), i1 = Math.min(i0 + 1, total - 1), f = pos - i0;
+      const v = Math.max(-1, Math.min(1, all[i0] * (1 - f) + all[i1] * f));
+      pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+    }
+    const buf = new ArrayBuffer(44 + pcm.length * 2);
+    const dv = new DataView(buf);
+    const str = (o, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); };
+    str(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVE');
+    str(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, toRate, true); dv.setUint32(28, toRate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+    str(36, 'data'); dv.setUint32(40, pcm.length * 2, true);
+    new Int16Array(buf, 44).set(pcm);
+    return new Uint8Array(buf);
+  }
+  function toBase64(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && rec.stream) { e.preventDefault(); e.stopPropagation(); stopRecording(false); }
+  }, true);
+  $('project').addEventListener('click', () => post('selectProject'));
+  (function () {
+    const run = toolBtn('play', '', () => post('runServers'), 'Ejecutar proyecto (npm run dev…)');
+    run.classList.add('runbtn'); run.id = 'runbtn';
+    document.querySelector('.seg').before(run);
+  })();
+  $('flow').addEventListener('change', e => post('setFlow', {value: e.target.value}));
+  $('access').addEventListener('change', e => post('setAccess', {value: e.target.value}));
+  document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => post('view', {view: b.dataset.view})));
+
+  function isBusy() { return snap.state === 'planning' || snap.state === 'running'; }
+  function submit() {
+    let text = input.value.trim();
+    const hasImg = (snap.attachments || []).length > 0;
+    if (!text && hasImg) text = (snap.attachments || []).every(a => a.kind !== 'doc') ? 'Analiza la imagen adjunta y dime qué ves.' : 'Analiza el contenido adjunto y dime de qué trata.';
+    if (!text || !snap.project) return;
+    post('task', {text});
+    input.value = ''; autosize(); persistState(); updateComposer();
+  }
+  function updateComposer() {
+    const send = $('send'), busy = isBusy();
+    const hasText = !!input.value.trim();
+    const willQueue = hasText && (busy || snap.state === 'awaiting' || ((snap.queue || []).length && !snap.queuePaused));
+    const stopMode = busy && !hasText;
+    send.replaceChildren(icon(stopMode ? 'stop' : willQueue ? 'queue' : 'arrowUp'));
+    send.classList.toggle('stop', stopMode);
+    send.title = stopMode ? 'Detener' : willQueue ? 'Agregar a la cola (Enter)' : 'Enviar (Enter)';
+    send.setAttribute('aria-label', send.title);
+    send.disabled = !stopMode && (!snap.project || (!hasText && !(snap.attachments || []).length));
+    $('attach').disabled = !snap.project;
+    $('mic').disabled = !snap.project;
+    if ((snap.attachments || []).some(a => a.reading)) send.disabled = true;
+    input.placeholder = !snap.project ? 'Selecciona una carpeta para empezar'
+      : snap.state === 'awaiting' ? 'Aprueba el plan, o escribe otra tarea para la cola'
+      : busy ? 'Escribe otra tarea para la cola…' : 'Describe lo que quieres construir… (@ archivos, / comandos)';
+    if (voiceStatus) input.placeholder = voiceStatus;
+    if (snap.flowMode && $('flow').value !== snap.flowMode) $('flow').value = snap.flowMode;
+    if (snap.accessMode && $('access').value !== snap.accessMode) $('access').value = snap.accessMode;
+    $('flow').disabled = busy; $('access').disabled = busy;
+  }
+
+  // ---------- actividad ----------
+  let tick = null;
+  function fmtElapsed(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+  function updateActivity() {
+    const busy = isBusy();
+    $('activity').classList.toggle('hidden', !busy);
+    if (!busy) { if (tick) { clearInterval(tick); tick = null; } return; }
+    $('activitylabel').textContent = snap.state === 'planning' ? 'Claude está preparando el plan' : 'Codex está trabajando';
+    $('activitydetail').textContent = snap.progress || '';
+    const paint = () => { $('activitytime').textContent = snap.startedAt ? fmtElapsed(Date.now() - snap.startedAt) : ''; };
+    paint();
+    if (!tick) tick = setInterval(paint, 1000);
+  }
+
+  // ---------- piezas comunes ----------
+  const AUTHORS = {answer: 'Codex', user: 'Tú', plan: 'Claude', result: 'Codex', system: 'Arkon', changes: 'Cambios', git: 'Git', verify: 'Verificación', setup: 'Configuración', identity: 'Git'};
+  function timeOf(m) {
+    try { return m.at ? new Date(m.at).toLocaleTimeString('es', {hour: '2-digit', minute: '2-digit'}) : ''; } catch (e) { return ''; }
+  }
+  function head(m, extra) {
+    const h = el('div', 'msg-head');
+    h.append(el('span', 'msg-author', AUTHORS[m.role] || m.role));
+    if (extra) h.append(el('span', null, extra));
+    h.append(el('span', 'msg-time', timeOf(m)));
+    return h;
+  }
+  function toolBtn(iconName, label, onClick, title) {
+    const b = el('button', 'tool');
+    if (title || label) b.title = title || label;
+    if (iconName) b.append(icon(iconName));
+    if (label) b.append(document.createTextNode(label));
+    b.addEventListener('click', e => { e.stopPropagation(); onClick(e); });
+    return b;
+  }
+  function copyTool(text) {
+    const b = toolBtn('copy', '', () => {
+      const done = () => { b.replaceChildren(icon('check')); setTimeout(() => b.replaceChildren(icon('copy')), 1200); };
+      try { navigator.clipboard.writeText(text).then(done, () => {}); } catch (e) {}
+    }, 'Copiar');
+    b.setAttribute('aria-label', 'Copiar');
+    return b;
+  }
+  function card(m, title, isPending, meta) {
+    const parsed = markdown(m.text);
+    const c = el('div', 'card');
+    const h = el('div', 'card-head');
+    h.append(el('span', 'card-title', title));
+    const metaParts = [];
+    if (m.role === 'plan' && parsed.info.files) metaParts.push(parsed.info.files + (parsed.info.files === 1 ? ' archivo' : ' archivos'));
+    if (meta) metaParts.push(meta);
+    if (metaParts.length) h.append(el('span', 'card-meta', metaParts.join(' · ')));
+    const tools = el('div', 'card-tools');
+    tools.append(copyTool(m.text));
+    const body = el('div', 'card-body');
+    body.append(parsed.node);
+    const long = m.text.length > 900 || m.text.split('\n').length > 18;
+    const open = isPending || expanded.has(m.id) || !long;
+    if (!open) body.classList.add('collapsed');
+    if (long && !isPending) {
+      tools.prepend(toolBtn(open ? 'collapse' : 'expand', open ? 'Contraer' : 'Expandir', () => {
+        if (expanded.has(m.id)) expanded.delete(m.id); else expanded.add(m.id);
+        persistState(); render(true);
+      }));
+    }
+    h.append(tools);
+    c.append(h, body);
+    return c;
+  }
+
+  function pendingFooter(c) {
+    const d = snap, pid = d.pending.id;
+    const foot = el('div', 'card-foot');
+    const approve = button('Aprobar y ejecutar', 'btn primary', () => { approve.disabled = true; post('approve', {id: pid}); }, 'Codex implementará este plan');
+    approve.disabled = !!d.paused;
+    const modify = button('Modificar', 'btn', () => {
+      revision.open = !revision.open;
+      rv.classList.toggle('open', revision.open);
+      if (revision.open) area.focus();
+    });
+    const reject = button('Rechazar', 'btn ghost', () => post('reject', {id: pid}));
+    c.querySelector('.card-tools').prepend(toolBtn(null, d.paused ? 'Reanudar' : 'Pausar', () => post('pause'), d.paused ? 'Permitir aprobar de nuevo' : 'Bloquear temporalmente la aprobación'));
+    foot.append(approve, modify, reject);
+    if (d.paused) foot.append(el('span', 'spacer'), el('span', 'card-state', 'Aprobación en pausa'));
+    const rv = el('div', 'revision' + (revision.open ? ' open' : ''));
+    const area = el('textarea');
+    area.placeholder = 'Qué debe cambiar Claude en el plan';
+    area.value = revision.text;
+    area.addEventListener('input', () => { revision.text = area.value; });
+    const sendRev = () => {
+      const t = area.value.trim();
+      if (!t) return;
+      revision = {open: false, text: '', planId: null};
+      post('revise', {text: t});
+    };
+    area.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendRev(); } });
+    const rf = el('div', 'revision-foot');
+    rf.append(button('Cancelar', 'btn ghost', () => { revision.open = false; rv.classList.remove('open'); }), button('Solicitar nuevo plan', 'btn primary', sendRev));
+    rv.append(area, rf);
+    c.append(foot, rv);
+  }
+
+  // ---------- tarjeta de cambios ----------
+  const STATUS = {A: 'Nuevo', M: 'Editado', D: 'Eliminado'};
+  function changesCard(m) {
+    const c = el('div', 'card changes');
+    const h = el('div', 'card-head');
+    const files = m.files || [];
+    const rev = new Set(m.reverted || []), acc = new Set(m.accepted || []);
+    h.append(el('span', 'card-title', files.length + (files.length === 1 ? ' archivo' : ' archivos')));
+    const stats = el('span', 'stats');
+    stats.append(el('span', 'plus', '+' + (m.add || 0)), el('span', 'minus', '−' + (m.del || 0)));
+    h.append(stats);
+    const label = {pending: 'Por revisar', accepted: 'Aceptado', reverted: 'Deshecho'}[m.status] || '';
+    h.append(el('span', 'card-state push', label));
+    c.append(h);
+    const list = el('div', 'filelist');
+    for (const f of files) {
+      const row = el('div', 'filerow' + (rev.has(f.path) ? ' reverted' : '') + (acc.has(f.path) ? ' accepted' : ''));
+      const name = el('button', 'filename');
+      const slash = f.path.lastIndexOf('/');
+      name.append(el('span', 'fname', slash >= 0 ? f.path.slice(slash + 1) : f.path));
+      if (slash >= 0) name.append(el('span', 'fdir', f.path.slice(0, slash)));
+      name.title = f.path + ' — ver cambios';
+      name.addEventListener('click', () => post('openDiff', {msgId: m.id, path: f.path}));
+      const st = el('span', 'fstatus', rev.has(f.path) ? 'Deshecho' : STATUS[f.status] || f.status);
+      const nums = el('span', 'stats');
+      if (f.binary) nums.append(el('span', null, 'binario'));
+      else { if (f.add || !f.del) nums.append(el('span', 'plus', '+' + f.add)); if (f.del) nums.append(el('span', 'minus', '−' + f.del)); }
+      const acts = el('span', 'rowacts');
+      if (m.status === 'pending' && !rev.has(f.path)) {
+        acts.append(toolBtn('diff', '', () => post('openDiff', {msgId: m.id, path: f.path}), 'Ver cambios'));
+        if (f.status !== 'D') acts.append(toolBtn('external', '', () => post('openFile', {path: f.path}), 'Abrir archivo'));
+        acts.append(toolBtn('undo', '', () => post('revertFile', {msgId: m.id, path: f.path}), 'Deshacer este archivo'));
+      }
+      row.append(name, st, nums, acts);
+      list.append(row);
+    }
+    c.append(list);
+    const foot = el('div', 'card-foot');
+    if (m.status === 'pending') {
+      foot.append(button('Aceptar todo', 'btn primary', () => post('acceptAll', {msgId: m.id})),
+        button('Deshacer todo', 'btn', () => post('revertAll', {msgId: m.id})));
+    } else if (m.status === 'accepted') {
+      foot.append(button('Subir a GitHub', 'btn', () => post('gitOpen'), 'Commit y push de los cambios'));
+      foot.append(el('span', 'spacer'), toolBtn('undo', 'Deshacer', () => post('revertAll', {msgId: m.id}), 'Restaurar el estado anterior a estos cambios'));
+    }
+    if (foot.childNodes.length) c.append(foot);
+    return c;
+  }
+
+  // ---------- tarjeta de Git ----------
+  function gitCard(m) {
+    const c = el('div', 'card git');
+    const h = el('div', 'card-head');
+    h.append(icon('branch'), el('span', 'card-title', 'Subir a GitHub'));
+    if (m.remote) h.append(el('span', 'card-meta ellipsis', m.remote.replace(/^https?:\/\/|^git@/, '').replace(/\.git$/, '')));
+    c.append(h);
+    const body = el('div', 'card-body form');
+    if (m.status === 'form' || m.status === 'working') {
+      const dr = gitDraft[m.id] || (gitDraft[m.id] = {message: m.message, newBranch: false, branch: m.suggestedBranch});
+      const msgLabel = el('label', 'field');
+      msgLabel.append(el('span', 'field-label', 'Mensaje del commit'));
+      const msgIn = el('input'); msgIn.type = 'text'; msgIn.value = dr.message;
+      msgIn.addEventListener('input', () => { dr.message = msgIn.value; });
+      msgLabel.append(msgIn);
+      const chk = el('label', 'check');
+      const cb = el('input'); cb.type = 'checkbox'; cb.checked = dr.newBranch;
+      chk.append(cb, el('span', null, 'Crear rama nueva'), el('span', 'muted', dr.newBranch ? '' : 'actual: ' + (m.branch || '—')));
+      const brLabel = el('label', 'field' + (dr.newBranch ? '' : ' hidden'));
+      const brIn = el('input'); brIn.type = 'text'; brIn.value = dr.branch;
+      brIn.addEventListener('input', () => { dr.branch = brIn.value; });
+      brLabel.append(el('span', 'field-label', 'Nombre de la rama'), brIn);
+      cb.addEventListener('change', () => { dr.newBranch = cb.checked; brLabel.classList.toggle('hidden', !cb.checked); chk.lastChild.textContent = cb.checked ? '' : 'actual: ' + (m.branch || '—'); });
+      body.append(msgLabel);
+      if (m.body) {
+        const det = el('details', 'commitbody');
+        det.append(el('summary', null, 'Descripción del commit'), el('pre', 'vout', m.body));
+        body.append(det);
+      }
+      body.append(chk, brLabel);
+      c.append(body);
+      const foot = el('div', 'card-foot');
+      const working = m.status === 'working';
+      const go = button(working ? 'Subiendo…' : 'Commit y subir', 'btn primary', () => post('gitSubmit', {msgId: m.id, message: dr.message, newBranch: dr.newBranch, branch: dr.branch, push: true}));
+      const only = button('Solo commit', 'btn', () => post('gitSubmit', {msgId: m.id, message: dr.message, newBranch: dr.newBranch, branch: dr.branch, push: false}));
+      const cancel = button('Cancelar', 'btn ghost', () => post('gitCancel', {msgId: m.id}));
+      [go, only, cancel].forEach(b => { b.disabled = working; });
+      foot.append(go, only, cancel);
+      c.append(foot);
+    } else {
+      if (m.status === 'error' && m.explain) {
+        body.append(el('div', 'errtitle', m.explain.title), el('p', 'errdetail', m.explain.detail));
+        c.append(body);
+        const foot = el('div', 'card-foot');
+        if (m.explain.actions && m.explain.actions.length) foot.append(actionButtons(m.explain.actions, m.id, true));
+        const pre = el('pre', 'vout hidden'); pre.textContent = m.text || '';
+        foot.append(el('span', 'spacer'), toolBtn(null, 'Detalle técnico', () => pre.classList.toggle('hidden')));
+        c.append(foot, pre);
+        return c;
+      }
+      body.append(el('div', m.status === 'error' ? 'error-text' : null, m.status === 'cancelled' ? 'Cancelado.' : (m.text || '')));
+      c.append(body);
+      if (m.status === 'done' && m.result) {
+        const foot = el('div', 'card-foot');
+        const canPR = m.result.pushed && m.result.branch && m.result.defaultBranch && m.result.branch !== m.result.defaultBranch;
+        if (canPR) {
+          if (m.pr && m.pr.url) {
+            const a = el('a', 'btn primary', m.pr.created ? 'Ver Pull Request' : m.pr.existing ? 'Ver Pull Request existente' : 'Abrir Pull Request en GitHub'); a.href = m.pr.url;
+            foot.append(a);
+          } else {
+            const pr = button(m.prStatus === 'working' ? 'Creando…' : 'Crear Pull Request', 'btn primary', () => post('createPR', {msgId: m.id}), 'Propone fusionar ' + m.result.branch + ' en ' + m.result.defaultBranch);
+            pr.disabled = m.prStatus === 'working';
+            foot.append(pr);
+          }
+        }
+        if (m.result.url) { const a = el('a', 'btn ghost', 'Ver en GitHub'); a.href = m.result.url; foot.append(a); }
+        if (m.prStatus === 'error') foot.append(el('span', 'error-text small', m.prError || ''));
+        if (foot.childNodes.length) c.append(foot);
+      }
+    }
+    return c;
+  }
+
+  function verifyCard(m) {
+    const c = el('div', 'card verify' + (m.ok ? ' ok' : ' fail'));
+    const h = el('div', 'card-head');
+    h.append(icon(m.ok ? 'check' : 'stop'), el('span', 'card-title', m.text));
+    c.append(h);
+    const list = el('div', 'filelist');
+    for (const r of (m.results || [])) {
+      const row = el('div', 'vrow');
+      row.append(el('span', 'vlabel', r.label), el('span', 'fstatus', r.skipped ? 'Omitido' : r.ok ? 'Correcto' : 'Falló'));
+      list.append(row);
+      if (!r.ok && r.output) {
+        const pre = el('pre', 'vout'); pre.textContent = r.output.split('\n').slice(-25).join('\n');
+        list.append(pre);
+      }
+    }
+    c.append(list);
+    if (m.actions && m.actions.length) { const f = el('div', 'card-foot'); f.append(actionButtons(m.actions, m.id, true)); c.append(f); }
+    return c;
+  }
+
+  // ---------- errores explicados ----------
+  function actionButtons(actions, msgId, primaryFirst) {
+    const wrap = el('div', 'actions-row');
+    (actions || []).forEach((a, i) => wrap.append(button(a.label, 'btn' + (primaryFirst && i === 0 ? ' primary' : ''), () => post('action', {id: a.id, msgId}))));
+    return wrap;
+  }
+  function errorCard(m) {
+    const c = el('div', 'card errcard');
+    const h = el('div', 'card-head');
+    h.append(icon('warn'), el('span', 'card-title', m.explain.title));
+    c.append(h);
+    const body = el('div', 'card-body');
+    if (m.prefix) body.append(el('div', 'muted small', m.prefix));
+    body.append(el('p', 'errdetail', m.explain.detail));
+    c.append(body);
+    const foot = el('div', 'card-foot');
+    if (m.explain.actions && m.explain.actions.length) foot.append(actionButtons(m.explain.actions, m.id, true));
+    if (m.raw) {
+      const tech = toolBtn(null, 'Detalle técnico', () => { pre.classList.toggle('hidden'); }, 'Ver el mensaje original');
+      foot.append(el('span', 'spacer'), tech);
+    }
+    c.append(foot);
+    const pre = el('pre', 'vout hidden');
+    pre.textContent = m.raw || '';
+    c.append(pre);
+    return c;
+  }
+
+  // ---------- asistente de configuración ----------
+  const STATUS_ICON = {ok: 'check', warn: 'warn', error: 'x', skip: 'dot'};
+  function setupList(checks, msgId) {
+    const list = el('div', 'setuplist');
+    for (const ck of (checks || [])) {
+      const row = el('div', 'setuprow ' + ck.status);
+      const ic = icon(STATUS_ICON[ck.status] || 'dot', 'st');
+      const txt = el('div', 'setuptext');
+      txt.append(el('div', 'setuplabel', ck.label), el('div', 'setupdetail', ck.detail || ''));
+      row.append(ic, txt);
+      if (ck.action) row.append(button(ck.action.label, 'btn' + (ck.status === 'error' ? ' primary' : ''), () => post('action', {id: ck.action.id, msgId})));
+      list.append(row);
+    }
+    return list;
+  }
+  function setupCard(m) {
+    const c = el('div', 'card');
+    const h = el('div', 'card-head');
+    const checks = (snap.setup && snap.setup.checks) || [];
+    const problems = checks.filter(x => x.status === 'error' || x.status === 'warn').length;
+    h.append(el('span', 'card-title', problems ? 'Antes de empezar' : 'Todo listo'));
+    h.append(el('span', 'card-meta', problems ? problems + (problems === 1 ? ' pendiente' : ' pendientes') : 'Claude, Codex y Git configurados'));
+    const tools = el('div', 'card-tools');
+    tools.append(toolBtn(null, 'Revisar de nuevo', () => post('runSetup')));
+    if (m.status === 'open') tools.append(toolBtn(null, 'Cerrar', () => post('action', {id: 'dismiss', msgId: m.id})));
+    h.append(tools);
+    c.append(h);
+    if (m.status === 'open') {
+      const body = el('div', 'card-body flush');
+      body.append(setupList(checks, m.id));
+      c.append(body);
+    }
+    return c;
+  }
+  function identityForm(m) {
+    const c = el('div', 'card');
+    const h = el('div', 'card-head');
+    h.append(el('span', 'card-title', 'Firma de tus commits'));
+    c.append(h);
+    if (m.status !== 'open') { const b = el('div', 'card-body'); b.append(el('div', 'muted small', m.status === 'done' ? 'Guardado.' : 'Cerrado.')); c.append(b); return c; }
+    const body = el('div', 'card-body form');
+    body.append(el('div', 'muted small', 'Se guarda solo en esta computadora (git config --global). Usa el correo de tu cuenta de GitHub para que los commits aparezcan en tu perfil.'));
+    const f1 = el('label', 'field'), f2 = el('label', 'field');
+    const n = el('input'); n.type = 'text'; n.value = m.name || ''; n.autocomplete = 'name';
+    const e = el('input'); e.type = 'email'; e.value = m.email || ''; e.autocomplete = 'email';
+    f1.append(el('span', 'field-label', 'Nombre'), n);
+    f2.append(el('span', 'field-label', 'Correo'), e);
+    body.append(f1, f2);
+    c.append(body);
+    const foot = el('div', 'card-foot');
+    foot.append(button('Guardar', 'btn primary', () => post('setIdentity', {name: n.value, email: e.value, msgId: m.id})),
+      button('Cancelar', 'btn ghost', () => post('action', {id: 'dismiss', msgId: m.id})));
+    c.append(foot);
+    return c;
+  }
+
+  const SUB_STATUS = {pending: 'Pendiente', running: 'Trabajando', done: 'Listo', failed: 'Falló'};
+  function subtaskList(subs) {
+    const box = el('div', 'subtasks');
+    box.append(el('div', 'sub-title', 'Reparto del trabajo'));
+    for (const s of subs) {
+      const row = el('div', 'subrow ' + s.status);
+      const st = el('span', 'sub-st');
+      if (s.status === 'running') st.append(el('span', 'spinner'));
+      else st.append(icon(s.status === 'done' ? 'check' : s.status === 'failed' ? 'x' : 'dot'));
+      const main = el('div', 'sub-main');
+      const top = el('div', 'sub-top');
+      top.append(el('span', 'sub-id', s.id), el('span', 'sub-desc', s.desc));
+      main.append(top);
+      if (s.files && s.files.length) main.append(el('div', 'sub-files', s.files.join(' · ')));
+      const who = el('div', 'sub-who');
+      who.append(el('span', 'tag', s.agentName || s.agent), el('span', 'sub-state', s.fallbackFrom && s.status !== 'failed' ? (s.status === 'done' ? 'Listo · pasó de ' + s.fallbackFrom : 'Pasó de ' + s.fallbackFrom) : (SUB_STATUS[s.status] || s.status)));
+      row.append(st, main, who);
+      box.append(row);
+    }
+    return box;
+  }
+
+  function isError(text) { return /^(Error|Claude no pudo|Codex terminó con error|No se pudo|No se detectó|No detecté)/.test(text); }
+
+  function renderEmpty(box) {
+    const e = el('div', 'empty');
+    if (!snap.project) {
+      e.append(el('div', 'empty-title', 'Ninguna carpeta seleccionada'),
+        el('div', null, 'Abre una carpeta en VS Code o elige una para que Arkon trabaje sobre ella.'),
+        button('Seleccionar carpeta', 'btn primary', () => post('selectProject')));
+    } else {
+      const steps = el('ol', 'empty-steps');
+      ['Escribe o dicta el cambio. Adjunta capturas o documentos; usa @ para archivos y / para comandos.', 'Claude lo analiza y Arkon reparte el trabajo entre Codex y Grok.', 'Se verifica solo y tú revisas los cambios, incluso bloque por bloque.', 'Escribe "corre el proyecto" o "súbelo a GitHub".'].forEach(t => steps.append(el('li', null, t)));
+      e.append(el('div', 'empty-title', snap.project), steps);
+    }
+    box.append(e);
+  }
+
+  // ---------- panel de ajustes ----------
+  function section(title, hint) {
+    const s = el('section', 'psection');
+    const h = el('div', 'psection-head');
+    h.append(el('h3', null, title));
+    if (hint) h.append(el('span', 'muted', hint));
+    s.append(h);
+    return s;
+  }
+  function toggle(checked, onChange, label) {
+    const t = el('button', 'switch' + (checked ? ' on' : ''));
+    t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', String(!!checked));
+    if (label) t.setAttribute('aria-label', label);
+    t.addEventListener('click', onChange);
+    return t;
+  }
+  function renderPanel() {
+    const p = $('panel'), d = snap;
+    p.replaceChildren();
+
+    // Configuración (asistente)
+    const st = section('Configuración', d.setup ? '' : 'Sin revisar');
+    st.querySelector('.psection-head').append(button('Revisar', 'btn ghost', () => post('runSetup')));
+    if (d.setup) st.append(setupList(d.setup.checks, null));
+    else st.append(el('div', 'muted small', 'Comprueba que Claude, Codex, Git y Node estén instalados y configurados en esta computadora.'));
+    p.append(st);
+
+    // Consumo
+    const use = section('Consumo de hoy');
+    const grid = el('div', 'kv');
+    const kv = (k, v) => { grid.append(el('span', 'k', k), el('span', 'v', v)); };
+    const usedTok = d.usage && d.usage.tokens || 0;
+    kv('Tokens de Claude', (d.usage && d.usage.label ? d.usage.label : '0') + (d.budget ? ' de ' + (d.budget >= 1000 ? (d.budget / 1000) + 'k' : d.budget) : ''));
+    kv('Planes', String(d.usage && d.usage.plans || 0));
+    if (d.usage && d.usage.cost) kv('Costo estimado', '$' + d.usage.cost.toFixed(3));
+    use.append(grid);
+    if (d.budget) {
+      const bar = el('div', 'meter'); const fill = el('div', 'meter-fill');
+      const pct = Math.min(100, Math.round(usedTok / d.budget * 100));
+      fill.style.width = pct + '%'; if (pct >= 80) fill.classList.add('high');
+      bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', pct + ' % del límite diario');
+      bar.append(fill); use.append(bar);
+    }
+    const rowB = el('div', 'prow');
+    const tB = el('div', 'ptext');
+    tB.append(el('div', 'ptitle', 'Límite diario'), el('div', 'muted', 'Al llegar al límite, las tareas van directo a Codex. Te avisa al 80 %.'));
+    const selB = el('label', 'picker boxed'); const sB = el('select');
+    [[0, 'Sin límite'], [20000, '20k tokens'], [50000, '50k tokens'], [100000, '100k tokens'], [200000, '200k tokens'], [500000, '500k tokens']].forEach(([v, l]) => { const o = el('option', null, l); o.value = String(v); sB.append(o); });
+    sB.value = String(d.budget || 0);
+    sB.addEventListener('change', () => post('setBudget', {value: Number(sB.value)}));
+    selB.append(sB, icon('chevron'));
+    rowB.append(tB, selB);
+    use.append(rowB);
+    p.append(use);
+
+    // Claude
+    const cl = section('Claude', 'Planificación');
+    const row1 = el('div', 'prow');
+    const t1 = el('div', 'ptext');
+    t1.append(el('div', 'ptitle', 'Modo ahorro'), el('div', 'muted', 'Arkon elige el código relevante en tu máquina y Claude responde en un solo paso, sin leer archivos. Gasta muchos menos tokens.'));
+    row1.append(t1, toggle(!d.claudeReadFiles, () => post('setReadFiles', {value: !d.claudeReadFiles}), 'Modo ahorro'));
+    const row2 = el('div', 'prow');
+    const t2 = el('div', 'ptext');
+    t2.append(el('div', 'ptitle', 'Modelo'), el('div', 'muted', 'Sonnet equilibra calidad y consumo. Haiku es el más económico.'));
+    const sel = el('label', 'picker boxed');
+    const s = el('select');
+    [['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['opus', 'Opus'], ['', 'Predeterminado']].forEach(([v, l]) => { const o = el('option', null, l); o.value = v; s.append(o); });
+    s.value = d.claudeModel || '';
+    s.addEventListener('change', () => post('setModel', {value: s.value}));
+    sel.append(s, icon('chevron'));
+    row2.append(t2, sel);
+    cl.append(row1, row2);
+    p.append(cl);
+
+    const cx = section('Codex', 'Implementación');
+    const row3 = el('div', 'prow');
+    const t3 = el('div', 'ptext');
+    t3.append(el('div', 'ptitle', 'Verificación automática'), el('div', 'muted', 'Al terminar, Arkon ejecuta las pruebas o la compilación del proyecto. Si fallan, Codex lo corrige (hasta ' + (d.verifyRetries || 2) + ' intentos).'));
+    row3.append(t3, toggle(d.verify !== 'off', () => post('setVerify', {value: d.verify === 'off'}), 'Verificación automática'));
+    const row4 = el('div', 'prow');
+    const t4 = el('div', 'ptext');
+    t4.append(el('div', 'ptitle', 'Claude dirige (modo Equipo)'), el('div', 'muted', 'Claude analiza todas las tareas, también las imágenes, y reparte el trabajo entre Codex y el ayudante. Apagado = modo Ahorro: las tareas pequeñas van directo a Codex sin gastar tokens de Claude.'));
+    row4.append(t4, toggle(d.flowMode === 'team', () => post('setFlow', {value: d.flowMode === 'team' ? 'smart' : 'team'}), 'Claude dirige'));
+    const row5 = el('div', 'prow');
+    const t5 = el('div', 'ptext');
+    t5.append(el('div', 'ptitle', 'Una rama por tarea'), el('div', 'muted', 'Si estás en la rama principal, cada tarea se hace en una rama nueva (arkon/…), lista para un Pull Request.'));
+    row5.append(t5, toggle(!!d.branchPerTask, () => post('setBranchPerTask', {value: !d.branchPerTask}), 'Una rama por tarea'));
+    cx.append(row4, row3, row5);
+    p.append(cx);
+
+    const ag = section('Agentes', 'Claude decide, ellos ejecutan');
+    const agents = d.agents || [];
+    const agentSelect = (value, msgType) => {
+      const lab = el('label', 'picker boxed'); const sel = el('select');
+      if (msgType === 'setSmallAgent') { const o = el('option', null, 'Automático'); o.value = 'auto'; o.title = 'Grok si está instalado; si no, Codex'; sel.append(o); }
+      agents.forEach(a => { const o = el('option', null, a.name + (a.installed ? '' : ' (no instalado)')); o.value = a.id; o.disabled = !a.installed; sel.append(o); });
+      sel.value = value || (msgType === 'setSmallAgent' ? 'auto' : 'codex');
+      sel.addEventListener('change', () => post(msgType, {value: sel.value}));
+      lab.append(sel, icon('chevron'));
+      return lab;
+    };
+    const r6 = el('div', 'prow'); const t6 = el('div', 'ptext');
+    t6.append(el('div', 'ptitle', 'Tareas pequeñas'), el('div', 'muted', 'Cambios simples y errores puntuales. Si el agente falla o llega a su límite, Codex se encarga.'));
+    r6.append(t6, agentSelect(d.smallAgent, 'setSmallAgent'));
+    const r7 = el('div', 'prow'); const t7 = el('div', 'ptext');
+    t7.append(el('div', 'ptitle', 'Ejecutar planes de Claude'), el('div', 'muted', 'Quién implementa los planes de tareas medianas y grandes.'));
+    r7.append(t7, agentSelect(d.planAgent, 'setPlanAgent'));
+    const HEALTH = {ok: ['ok', 'Sesión verificada'], auth: ['error', 'Sin sesión iniciada'], limit: ['warn', 'Sin cuota por ahora'], error: ['warn', 'No respondió bien'], missing: ['error', 'No instalado'], testing: ['skip', 'Probando…']};
+    const list2 = el('div', 'setuplist');
+    (d.agentRows || []).forEach(a => {
+      const h = a.health;
+      const [cls, label] = !a.installed ? ['skip', 'No instalado'] : h ? (HEALTH[h.state] || ['skip', h.state]) : ['skip', 'Instalado · sin probar'];
+      const row = el('div', 'setuprow ' + cls);
+      const txt = el('div', 'setuptext');
+      const detail = [label, h && h.state === 'error' && h.detail ? h.detail : '', a.roles.length ? a.roles.join(' · ') : 'Sin uso asignado'].filter(Boolean).join(' · ');
+      txt.append(el('div', 'setuplabel', a.name), el('div', 'setupdetail', detail));
+      const ic = h && h.state === 'testing' ? el('span', 'spinner st') : icon(cls === 'ok' ? 'check' : cls === 'error' ? 'x' : cls === 'warn' ? 'warn' : 'dot', 'st');
+      row.append(ic, txt);
+      const acts = el('div', 'rowbtns');
+      if (a.installed) {
+        const pb = button('Probar', 'btn ghost', () => post('testAgent', {id: a.id}), 'Envía una instrucción mínima para comprobar sesión y cuota');
+        pb.disabled = h && h.state === 'testing';
+        acts.append(pb);
+        if (a.canLogin && (!h || h.state !== 'ok')) acts.append(button('Iniciar sesión', 'btn' + (h && h.state === 'auth' ? ' primary' : ''), () => post('loginAgent', {id: a.id})));
+      } else if (a.installUrl) acts.append(button('Cómo instalarlo', 'btn', () => post('action', {id: a.installUrl})));
+      row.append(acts);
+      list2.append(row);
+    });
+    const r9 = el('div', 'prow'); const t9 = el('div', 'ptext');
+    const helperOn = (d.smallResolved || 'codex') !== 'codex';
+    t9.append(el('div', 'ptitle', 'Trabajo en equipo'), el('div', 'muted', helperOn
+      ? 'En tareas medianas y grandes, Claude divide el trabajo en subtareas: las pequeñas van a ' + ((agents.find(a => a.id === d.smallAgent) || {}).name || 'el ayudante') + ', las grandes a Codex, y trabajan a la vez cuando no tocan los mismos archivos. Al final Codex conecta todo y verifica.'
+      : 'Elige un agente para "Tareas pequeñas" (por ejemplo Grok) para que Claude reparta subtareas entre él y Codex.'));
+    const tg = toggle(d.orchestrate !== false && helperOn, () => post('setSplitTasks', {value: d.orchestrate === false}), 'Trabajo en equipo');
+    tg.disabled = !helperOn;
+    r9.append(t9, tg);
+    const at = el('div', 'ptools');
+    at.append(button('Agregar agente…', 'btn ghost', () => post('openAgentSettings'), 'Cualquier herramienta de terminal que acepte una instrucción'), button('Detectar de nuevo', 'btn ghost', () => post('detectAgents')));
+    const r8 = el('div', 'prow'); const t8 = el('div', 'ptext');
+    t8.append(el('div', 'ptitle', 'Responder preguntas'), el('div', 'muted', 'Las preguntas ("¿cómo despliego?", "¿de qué trata?") se responden en el chat, sin tocar archivos. Codex no gasta tokens de Claude; Claude Haiku es más rápido.'));
+    const lq = el('label', 'picker boxed'); const sq = el('select');
+    [['codex', 'Codex'], ['claude', 'Claude Haiku']].forEach(([v, l]) => { const o = el('option', null, l); o.value = v; sq.append(o); });
+    sq.value = d.questionAgent || 'codex';
+    sq.addEventListener('change', () => post('setQuestionAgent', {value: sq.value}));
+    lq.append(sq, icon('chevron')); r8.append(t8, lq);
+    ag.append(r6, r7, r8, r9, list2, at, el('div', 'muted small', 'Cada persona usa sus propias cuentas de Claude, Codex y Grok. Arkon no guarda ni comparte credenciales. Las imágenes siempre las analiza Codex.'));
+    p.append(ag);
+
+    // Skills
+    const sk = section('Skills', 'Compartidas por Claude y Codex');
+    const tools = el('div', 'ptools');
+    tools.append(button('Instalar…', 'btn', () => post('skillImport')), button('Nueva', 'btn ghost', () => post('skillCreate')), button('Actualizar', 'btn ghost', () => post('skillsRefresh')));
+    sk.append(tools);
+    const list = el('div', 'skilllist');
+    if (!d.skills || !d.skills.length) list.append(el('div', 'muted pad', 'No hay skills instaladas. Instala una carpeta con SKILL.md o un archivo .zip/.skill.'));
+    for (const s2 of (d.skills || [])) {
+      const row = el('div', 'skill' + (s2.enabled ? '' : ' off'));
+      const info = el('button', 'skill-info');
+      info.title = 'Abrir SKILL.md';
+      const top = el('div', 'skill-top');
+      top.append(el('span', 'skill-name', s2.name), el('span', 'tag', s2.source));
+      info.append(top, el('div', 'skill-desc', s2.description || 'Sin descripción'));
+      info.addEventListener('click', () => post('skillOpen', {id: s2.id}));
+      const acts = el('div', 'skill-acts');
+      if (s2.removable) acts.append(toolBtn(null, 'Eliminar', () => post('skillDelete', {id: s2.id})));
+      acts.append(toggle(s2.enabled, () => post('skillToggle', {id: s2.id}), 'Activar ' + s2.name));
+      row.append(info, acts);
+      list.append(row);
+    }
+    sk.append(list);
+    sk.append(el('div', 'muted small', 'A Claude solo se le envían el nombre y la descripción de las skills activas. Codex lee el SKILL.md completo únicamente de las que el plan indique.'));
+    p.append(sk);
+
+    // Proyecto
+    const pr = section('Proyecto', d.project || '');
+    const kv2 = el('div', 'kv');
+    kv2.append(el('span', 'k', 'Contexto local'), el('span', 'v', d.contextSize ? (d.contextSize / 1000).toFixed(1) + 'k caracteres' : '—'));
+    kv2.append(el('span', 'k', 'Memoria'), el('span', 'v', d.memorySize ? (d.memorySize / 1000).toFixed(1) + 'k caracteres' : 'vacía'));
+    kv2.append(el('span', 'k', 'Git'), el('span', 'v', d.git && d.git.isRepo ? (d.git.branch || '') + (d.git.dirty ? ' · ' + d.git.dirty + ' cambios' : ' · limpio') : 'no es repositorio'));
+    pr.append(kv2);
+    const pt = el('div', 'ptools');
+    pt.append(button('Editar memoria', 'btn', () => post('openMemory'), 'Notas que Claude y Codex reciben siempre'),
+      button('Regenerar contexto', 'btn ghost', () => post('refresh')),
+      button('Cambiar proyecto', 'btn ghost', () => post('selectProject')));
+    pr.append(pt);
+    p.append(pr);
+
+    // Herramientas
+    const tl = section('Herramientas');
+    const tt = el('div', 'ptools');
+    tt.append(button('Probar Claude y Codex', 'btn', () => post('testConnection')),
+      button('Diagnóstico', 'btn ghost', () => post('diagnose')),
+      button('Todos los ajustes', 'btn ghost', () => post('openSettings')));
+    tl.append(tt);
+    tl.append(el('div', 'muted small', 'Arkon ' + (d.version || '')));
+    p.append(tl);
+  }
+
+  // ---------- servidores ----------
+  function renderServers() {
+    const bar = $('servers'), d = snap;
+    const list = d.servers || [];
+    bar.replaceChildren();
+    const show = view === 'chat' && (list.length || d.serversRunning);
+    bar.classList.toggle('hidden', !show);
+    if (!show) return;
+    const lbl = el('span', 'servers-label');
+    lbl.append(el('span', 'live'), document.createTextNode(list.length ? 'En ejecución' : 'Arrancando…'));
+    bar.append(lbl);
+    for (const sv of list) {
+      const chip = linkChip(sv.url);
+      if (d.lan) chip.append(toolBtn('globe', '', () => post('copy', {text: sv.url.replace('localhost', d.lan).replace('127.0.0.1', d.lan)}), 'Copiar dirección de red (' + d.lan + ') para abrir desde otro equipo, p. ej. el Mac. El servidor debe escuchar en 0.0.0.0.'));
+      bar.append(chip);
+    }
+    if (d.serversRunning) bar.append(toolBtn('stop', 'Detener', () => post('stopServers'), 'Detener servidores arrancados por Arkon'));
+  }
+
+  // ---------- cola ----------
+  function renderQueue() {
+    const q = $('queue'), list = snap.queue || [];
+    q.replaceChildren();
+    q.classList.toggle('hidden', view !== 'chat' || !list.length);
+    if (!list.length) return;
+    const head = el('div', 'queue-head');
+    head.append(icon('queue'), el('span', null, (snap.queuePaused ? 'Cola en pausa · ' : 'En cola · ') + list.length));
+    const tools = el('span', 'queue-tools');
+    if (snap.queuePaused) tools.append(toolBtn(null, 'Reanudar', () => post('queueResume')));
+    tools.append(toolBtn(null, 'Vaciar', () => post('queueClear')));
+    head.append(tools);
+    q.append(head);
+    list.forEach((it, i) => {
+      const row = el('div', 'queue-row');
+      row.append(el('span', 'queue-n', String(i + 1)), el('span', 'queue-text', it.text + (it.files ? '  · ' + it.files + (it.files === 1 ? ' adjunto' : ' adjuntos') : '')));
+      if (i > 0) row.append(toolBtn('up', '', () => post('queueRunNow', {id: it.id}), 'Hacer a continuación'));
+      row.append(toolBtn('x', '', () => post('queueRemove', {id: it.id}), 'Quitar de la cola'));
+      q.append(row);
+    });
+  }
+
+  // ---------- render ----------
+  function render(force) {
+    const d = snap, box = $('thread');
+    $('projectname').textContent = d.project || 'Sin proyecto';
+    $('project').title = d.projectPath ? d.projectPath + ' — cambiar proyecto' : 'Seleccionar proyecto';
+    const br = $('branch');
+    br.replaceChildren();
+    if (d.git && d.git.isRepo && d.git.branch) { br.append(icon('branch'), el('span', null, d.git.branch)); br.title = 'Rama actual'; }
+    view = d.view === 'skills' ? 'skills' : 'chat';
+    document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    $('thread').classList.toggle('hidden', view !== 'chat');
+    $('panel').classList.toggle('hidden', view !== 'skills');
+    $('composer').classList.toggle('hidden', view !== 'chat');
+    updateComposer();
+    updateActivity();
+    renderServers();
+    renderThumbs();
+    renderQueue();
+    if (view === 'skills') { renderPanel(); renderedKey = ''; return; }
+
+    if (!d.pending || revision.planId !== d.pending.id) revision = {open: false, text: '', planId: d.pending ? d.pending.id : null};
+    const msgs = d.messages || [];
+    const sig = msgs.map(m => m.id + (m.status || '') + (m.prStatus || '') + (m.subtasks ? m.subtasks.map(x => x.status + (x.agent || '')).join('') : '') + ((m.reverted || []).length) + ((m.accepted || []).length)).join(',') + '|' + (d.setup ? d.setup.at : '');
+    const key = [sig, d.state, d.paused, d.pending ? d.pending.id : '', d.project].join('|');
+    if (!force && key === renderedKey) return;
+    renderedKey = key;
+
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    const prevScroll = box.scrollTop;
+    box.replaceChildren();
+    if (!msgs.length) { renderEmpty(box); return; }
+
+    for (const m of msgs) {
+      const wrap = el('div', 'msg ' + m.role);
+      if (m.role === 'user') {
+        const bub = el('div', 'bubble', m.text);
+        if (m.files && m.files.length) {
+          const fl = el('div', 'msgfiles');
+          m.files.forEach(f => { const ch = el('span', 'filechip small'); ch.title = f.note || f.name; const tx = el('span', 'fc-text'); tx.append(el('span', 'fc-name', f.name), el('span', 'fc-meta', f.size || '')); ch.append(icon('file'), tx); fl.append(ch); });
+          bub.prepend(fl);
+        }
+        if (m.images && m.images.length) {
+          const g = el('div', 'msgimgs');
+          m.images.forEach(i => { const img = el('img'); img.src = i.uri; img.alt = i.name; img.title = i.name; g.append(img); });
+          bub.prepend(g);
+        }
+        wrap.append(head(m), bub);
+      } else if (m.role === 'plan') {
+        const isPending = d.state === 'awaiting' && d.pending && (m.planId ? m.planId === d.pending.id : d.pending.plan === m.text);
+        wrap.append(head(m, 'Plan'));
+        const c = card(m, 'Plan de implementación', isPending, m.usage && m.usage.label);
+        if (m.subtasks && m.subtasks.length) c.querySelector('.card-body').after(subtaskList(m.subtasks));
+        if (isPending) pendingFooter(c);
+        wrap.append(c);
+      } else if (m.role === 'answer') {
+        const hh = head(m, m.usage && m.usage.label ? m.usage.label : 'Respuesta'); hh.firstChild.textContent = m.agent || 'Codex';
+        hh.append(copyTool(m.text));
+        const body = markdown(m.text).node; body.classList.add('answer');
+        wrap.append(hh, body);
+      } else if (m.role === 'result') {
+        const who = m.agent || 'Codex';
+        const hh = head(m, 'Resultado'); hh.firstChild.textContent = who;
+        wrap.append(hh, card(m, 'Resumen de ' + who, false));
+      } else if (m.role === 'changes') {
+        wrap.append(head(m, 'Revisión'), changesCard(m));
+      } else if (m.role === 'setup') {
+        wrap.append(setupCard(m));
+      } else if (m.role === 'identity') {
+        wrap.append(identityForm(m));
+      } else if (m.role === 'system' && m.kind === 'error' && m.explain) {
+        wrap.className = 'msg errwrap';
+        wrap.append(errorCard(m));
+      } else if (m.role === 'verify') {
+        wrap.append(verifyCard(m));
+      } else if (m.role === 'git') {
+        wrap.append(gitCard(m));
+      } else {
+        if (m.kind === 'route') wrap.classList.add('route');
+        inline(wrap, m.text);
+        if (isError(m.text)) wrap.classList.add('error');
+      }
+      box.append(wrap);
+    }
+    if (atBottom || !force) box.scrollTop = box.scrollHeight; else box.scrollTop = prevScroll;
+  }
+
+  window.addEventListener('message', e => {
+    const d = e.data || {};
+    if (d.type === 'snapshot') { snap = d; render(false); }
+    else if (d.type === 'progress') { snap.progress = d.text; $('activitydetail').textContent = d.text || ''; }
+    else if (d.type === 'mentionResults') { if (d.seq === mSeq && mStart >= 0) { mItems = d.items || []; mIndex = 0; paintMentions(); } }
+    else if (d.type === 'dictation') {
+      if (d.on) { dictBase = input.value; setDictating(true); }
+      else {
+        setDictating(false);
+        if (rec.busy) setVoiceBusy(false);
+        voiceStatus = '';
+        if (d.final === null) input.value = dictBase || '';
+        else if (typeof d.final === 'string') input.value = dictJoin(d.final.trim());
+        dictBase = null;
+        autosize(); persistState(); updateComposer(); input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      }
+    }
+    else if (d.type === 'dictationLive') {
+      if (dictBase === null) dictBase = input.value;
+      input.value = dictJoin(String(d.text || '').replace(/\s+/g, ' ').trim());
+      autosize(); updateComposer();
+    }
+    else if (d.type === 'insert') {
+      const v = input.value;
+      input.value = (v && !/\s$/.test(v) ? v + ' ' : v) + d.text;
+      autosize(); persistState(); updateComposer(); input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+  });
+
+  autosize();
+  render(true);
+  post('ready');
+})();

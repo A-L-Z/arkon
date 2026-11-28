@@ -1,0 +1,9 @@
+/node_modules/
+dist/
+*.vsix
+test/suites/*/proj/
+test/suites/*/home/
+test/suites/*/remote.git/
+.env
+.env.*
+!.env.example

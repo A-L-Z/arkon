@@ -1,0 +1,9 @@
+#!/bin/bash
+if [ "$1" = "--version" ]; then echo "codex-cli 0.60"; exit 0; fi
+out=""; prev=""; for a in "$@"; do if [ "$prev" = "--output-last-message" ]; then out="$a"; fi; prev="$a"; done
+in=$(cat); echo "$in" >> /tmp/t3_codex_in; echo "=====" >> /tmp/t3_codex_in
+n=$(cat /tmp/t3_codex_n 2>/dev/null || echo 0); echo $((n+1)) > /tmp/t3_codex_n
+echo "// cambio $n" >> src/app.js
+if echo "$in" | grep -q "LA VERIFICACIÓN FALLÓ"; then echo ok > src/ok.txt; fi
+msg="**Hecho**: listo. Servidor en \`http://localhost:5199\`"
+if [ -n "$out" ]; then printf "$msg" > "$out"; else printf "$msg"; fi

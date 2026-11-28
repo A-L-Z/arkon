@@ -1,0 +1,356 @@
+'use strict';
+const {vscode, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE_SCHEME, COMMAND_HELP, cfg, deco,
+  stripAnsi, buildEnv, killTree, runProcess, isUnknownOption, compactNumber, slug,
+  skillsLib, gitLib, router, redact, mentionsLib, serversLib, verifyLib, errorsLib, setupLib, commitMsg, agentsLib, docsLib, voiceLib, isArkonEditor} = require('../shared');
+
+// Ejecución: Codex, reparto de subtareas entre agentes y verificación.
+class CodexFeature {
+  buildCodexPrompt(job) {
+    const mode = this.accessMode;
+    const memory = ctx.memoryForPrompt(this.memoryFile, 900);
+    const lines = [];
+    lines.push('Eres el implementador de Arkon. Directorio de trabajo: ' + this.project);
+    lines.push('TAREA:\n' + job.task);
+    if (job.plan) lines.push('PLAN APROBADO (síguelo; si algo no encaja con el código real, adáptalo con criterio y dilo al final):\n' + job.plan);
+    if (job.docs && job.docs.length) lines.push('DOCUMENTOS ADJUNTOS por el usuario (léelos desde estas rutas si los necesitas):\n' + job.docs.map(d => '- ' + d.name + ': ' + d.path).join('\n'));
+    if (job.images && job.images.length) lines.push('IMÁGENES ADJUNTAS por el usuario (analízalas; ya van adjuntas o ábrelas desde estas rutas):\n' + job.images.map(i => '- ' + i.path).join('\n'));
+    if (job.skills && job.skills.length) lines.push('SKILLS: antes de empezar lee y aplica estos archivos:\n' + job.skills.map(s => '- ' + s.name + ': ' + s.file).join('\n'));
+    else if (!job.plan) {
+      const sk = this.enabledSkills();
+      if (sk.length) lines.push('SKILLS DISPONIBLES (lee el SKILL.md solo si aplica a la tarea):\n' + sk.map(s => '- ' + s.name + ' — ' + s.description.slice(0, 100) + ' → ' + s.file).join('\n'));
+    }
+    if (job.mentionsText && !job.plan) lines.push('CONTEXTO INDICADO POR EL USUARIO:\n' + job.mentionsText);
+    if (job.verifyFailure) lines.push('LA VERIFICACIÓN FALLÓ después de tus cambios. Corrige la causa (no desactives ni borres pruebas):\n' + job.verifyFailure);
+    if (memory) lines.push('MEMORIA DEL PROYECTO:\n' + memory);
+    const rules = [
+      'Instala las dependencias que hagan falta y ejecuta las pruebas o la compilación para verificar.',
+      'No crees archivos de documentación o resumen (.md, notas, reportes) a menos que la tarea lo pida explícitamente; tu explicación va en el mensaje final.',
+      'No hagas commit ni push: Arkon muestra los cambios al usuario y gestiona Git.',
+      'No leas ni modifiques archivos .env, claves ni credenciales.'
+    ];
+    if (mode === 'full') rules.push('Tienes acceso total. Puedes instalar herramientas del sistema si son necesarias, pero no borres ni modifiques nada fuera del proyecto que no sea imprescindible.');
+    else if (mode === 'network') rules.push('Tienes internet, pero solo puedes escribir dentro del proyecto y en /tmp.');
+    else rules.push('No tienes internet; solo puedes escribir dentro del proyecto.');
+    lines.push('REGLAS:\n- ' + rules.join('\n- '));
+    lines.push('AL TERMINAR responde breve en español, en Markdown: **Hecho** (qué cambiaste), **Comandos** (los que ejecutaste y su resultado), **Pendiente** (si algo falló o falta).');
+    return redact(lines.join('\n\n')).text;
+  }
+
+  parseSessionId(text) {
+    const m = /session[ _-]?id[":\s]+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(text) ||
+      /"(?:thread_id|session_id|id)"\s*:\s*"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/i.exec(text);
+    return m ? m[1] : null;
+  }
+  /** Sesión de Codex que se puede continuar: misma carpeta y menos de 45 minutos. */
+  resumable() {
+    const s = this.codexSession;
+    if (!s || s.project !== this.project || Date.now() - s.at > 45 * 60000) return null;
+    return s;
+  }
+  isFollowUp(text) {
+    const t = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    if (t.length > 220) return false;
+    return /^(ahora|tambien|y (que|ahora|tambien|ponle|quitale|hazlo|agrega)|ademas|pero|mejor|igual|eso|esto|en vez|en lugar|ponle|quitale|hazlo|hazla|cambialo|cambiala|muevelo|agrandalo|achicalo|otra vez|de nuevo|sigue|continua|falta|le falta|no (funciona|sirve|se ve|jala)|sigue (fallando|sin))\b/.test(t);
+  }
+  buildResumePrompt(job) {
+    const parts = [];
+    if (job.verifyFailure) parts.push('La verificación falló después de tus cambios. Corrige la causa (no desactives ni borres pruebas):\n' + job.verifyFailure);
+    else parts.push('Continúa en el mismo proyecto con esta indicación:\n' + job.task);
+    if (job.mentionsText) parts.push('Contexto indicado por el usuario:\n' + job.mentionsText);
+    parts.push('Mismas reglas que antes. Al terminar responde breve: **Hecho**, **Comandos**, **Pendiente**.');
+    return redact(parts.join('\n\n')).text;
+  }
+  codexResumeArgs(lastFile, id, prompt) {
+    const all = this.codexArgs(lastFile)[0];
+    // exec [opciones] resume <id> <prompt>  (las opciones van antes del subcomando)
+    const opts = all.slice(1, all.length - 1);
+    // En Windows el texto va por la entrada estándar ('-'): cmd.exe no admite saltos de línea en argumentos.
+    return ['exec', ...opts, 'resume', id, process.platform === 'win32' ? '-' : prompt];
+  }
+
+  codexArgs(lastFile, images) {
+    const c = cfg();
+    const mode = this.accessMode;
+    const access = mode === 'full' ? ['--sandbox', 'danger-full-access']
+      : mode === 'network' ? ['--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=true']
+      : ['--sandbox', 'workspace-write'];
+    const extra = [];
+    const model = c.get('codexModel', '');
+    if (model) extra.push('-m', model);
+    const effort = c.get('codexReasoning', 'medium');
+    if (effort) extra.push('-c', 'model_reasoning_effort="' + effort + '"');
+    return [
+      ['exec', ...access, '--skip-git-repo-check', ...extra, ...(images || []).flatMap(i => ['-i', i.path]), '--output-last-message', lastFile, '-'],
+      ['exec', ...access, '--skip-git-repo-check', ...extra, '-'],
+      ['exec', ...access, '--skip-git-repo-check', '-']
+    ];
+  }
+
+  async runCodex(job) {
+    const token = ++this.runId;
+    this.state = 'running'; this.startedAt = Date.now(); this.progress = 'Guardando punto de control…'; this.push();
+    if (cfg().get('branchPerTask', false) && !job.resumeId) {
+      try {
+        const br = await gitLib.branchForTask(this.project, job.task);
+        if (br) this.add('system', 'Trabajando en la rama nueva ' + br + '.', {kind: 'route'});
+      } catch (e) { this.fail('No se pudo crear la rama', e); }
+    }
+    let base = '';
+    try { base = await this.checkpoints.snapshot('antes: ' + job.task.slice(0, 80)); }
+    catch (e) { this.notice('No se pudo crear el punto de control (¿está instalado git?). Los cambios no se podrán deshacer desde Arkon. ' + e.message.slice(0, 200)); }
+    if (token !== this.runId) return;
+
+    // Trabajo en equipo: subtareas repartidas entre agentes; después Codex integra y verifica
+    if (job.subtasks && job.subtasks.length && !job.resumeId) {
+      const team = await this.runSubtasks(job, token);
+      if (token !== this.runId) return;
+      if (team) job = {...job, agent: 'codex', plan: team.integrationPlan, integration: true};
+    }
+    const verifyCfg = cfg().get('verifyCommand', 'auto');
+    const checks = verifyCfg === 'off' ? [] : verifyLib.detect(this.project, verifyCfg);
+    const maxRetries = Math.max(0, Math.min(5, cfg().get('verifyRetries', 2)));
+    let attempt = 0, verification = null, lastResult = '', error = null;
+    let agentId = job.agent || 'codex';
+    let agentName = agentId === 'codex' ? 'Codex' : ((agentsLib.find(cfg(), agentId) || {}).name || 'Codex');
+    if (agentId !== 'codex' && !agentsLib.find(cfg(), agentId)) { agentId = 'codex'; agentName = 'Codex'; }
+    let lastAgent = agentName;
+
+    while (true) {
+      // Un agente ayudante solo tiene un intento de corrección; después se encarga Codex.
+      if (agentId !== 'codex' && attempt >= 2) { this.add('system', agentName + ' no logró que la verificación pase. Codex se encarga.', {kind: 'route'}); agentId = 'codex'; agentName = 'Codex'; }
+      const label = attempt === 0 ? 'Iniciando ' + agentName + '…' : agentName + ' corrige lo que falló (intento ' + (attempt + 1) + ')…';
+      this.progress = label; this.push();
+      let out;
+      if (agentId === 'codex') {
+        const sessionId = this.codexSession && this.codexSession.project === this.project ? this.codexSession.id : null;
+        out = await this.codexOnce(attempt === 0 ? job : {...job, verifyFailure: verification && verification.failureText, resumeId: sessionId || job.resumeId}, token);
+      } else {
+        out = await this.agentOnce(agentId, attempt === 0 ? job : {...job, verifyFailure: verification && verification.failureText}, token);
+        if (token !== this.runId) return;
+        if (out.error) {
+          const why = agentsLib.isLimitOrAuth(out.error.message) ? 'llegó a su límite o no tiene sesión' : 'no pudo terminar';
+          this.add('system', agentName + ' ' + why + '. Codex se encarga de la tarea.', {kind: 'route', raw: out.error.message.slice(-800)});
+          agentId = 'codex'; agentName = 'Codex';
+          continue;
+        }
+      }
+      if (token !== this.runId) return;
+      if (out.result) { lastResult = out.result; lastAgent = agentName; }
+      error = out.error;
+      if (error || !checks.length) break;
+      // Verificación
+      this.progress = 'Verificando: ' + checks.map(c => c.label).join(' · ');
+      this.post({type: 'progress', text: this.progress});
+      const v = await verifyLib.run(checks, {cancelled: () => token !== this.runId, onSpawn: ch => { this.process = ch; }});
+      this.process = null;
+      if (token !== this.runId) return;
+      const failed = v.results.filter(r => !r.ok);
+      verification = {
+        ok: v.ok, attempts: attempt + 1,
+        results: v.results.map(r => ({label: r.label, ok: r.ok, skipped: !!r.skipped, output: r.ok ? '' : r.output.slice(-1800)})),
+        failureText: failed.map(r => '$ ' + r.label + '\n' + r.output.slice(-2500)).join('\n\n')
+      };
+      if (v.ok || attempt >= maxRetries) break;
+      attempt++;
+    }
+
+    this.state = 'idle'; this.progress = '';
+    if (error) this.fail(lastAgent + ' terminó con error', error, {task: job.task});
+    if (lastResult) this.add('result', lastResult, {agent: lastAgent});
+    else if (!error) this.add('result', lastAgent + ' terminó sin mensaje.', {agent: lastAgent});
+    if (verification) {
+      const text = verification.ok
+        ? 'Verificación correcta' + (verification.attempts > 1 ? ' tras ' + verification.attempts + ' intentos' : '')
+        : 'La verificación sigue fallando tras ' + verification.attempts + (verification.attempts === 1 ? ' intento' : ' intentos');
+      this.add('verify', text, {ok: verification.ok, results: verification.results, attempts: verification.attempts});
+    }
+
+    if (base) {
+      try {
+        const files = await this.checkpoints.changes(base);
+        if (files.length) {
+          const add = files.reduce((a, f) => a + f.add, 0), del = files.reduce((a, f) => a + f.del, 0);
+          this.add('changes', '', {base, files, status: 'pending', task: job.task, add, del});
+          ctx.appendMemory(this.memoryFile, new Date().toISOString().slice(0, 10) + ' · ' + job.task.slice(0, 120) + ' → ' + files.slice(0, 8).map(f => f.path).join(', '));
+        } else if (!error) this.notice('Codex no modificó archivos del proyecto.');
+      } catch (e) { this.notice('No se pudieron calcular los cambios: ' + e.message.slice(0, 200)); }
+    }
+    this.detectUrls(lastResult);
+    await this.refreshMarks();
+    this.refreshGit();
+    this.syncProject();
+  }
+
+  /** Una ejecución de Codex. Devuelve {result, error}. */
+  async codexOnce(job, token) {
+    const c = cfg();
+    const lastFile = path.join(os.tmpdir(), 'arkon-' + crypto.randomBytes(6).toString('hex') + '.md');
+    const env = this.accessMode === 'full' ? undefined : buildEnv({npm_config_cache: path.join(os.tmpdir(), 'arkon-npm-cache')});
+    let result = '', error = null;
+    try {
+      // Continuación: retoma la sesión anterior con un mensaje corto (sin repetir plan ni memoria)
+      if (job.resumeId) {
+        const r = await this.spawnTracked(c.get('codexCommand', 'codex'), this.codexResumeArgs(lastFile, job.resumeId, this.buildResumePrompt(job)), c.get('codexTimeoutMinutes', 30) * 60000, process.platform === 'win32' ? this.buildResumePrompt(job) : undefined, env, true);
+        if (token !== this.runId) return {result: '', error: null};
+        const out = stripAnsi(r.stdout), err = stripAnsi(r.stderr);
+        if (r.code === 0) {
+          let last = '';
+          try { last = fs.readFileSync(lastFile, 'utf8').trim(); } catch {}
+          this.codexSession = {id: this.parseSessionId(out + '\n' + err) || job.resumeId, at: Date.now(), project: this.project};
+          return {result: last || out.trim(), error: null};
+        }
+        // Si no se pudo retomar, se hace una ejecución normal con todo el contexto
+        this.codexSession = null;
+        this.setProgress('No se pudo retomar la sesión; ejecutando con contexto completo…');
+        job = {...job, resumeId: null};
+      }
+      const variants = this.codexArgs(lastFile, job.images);
+      const memoKey = 'arkon.codexVariant';
+      const start = Math.min(this.context.globalState.get(memoKey, 0), variants.length - 1);
+      for (let i = start; i < variants.length; i++) {
+        const r = await this.spawnTracked(c.get('codexCommand', 'codex'), variants[i], c.get('codexTimeoutMinutes', 30) * 60000, this.buildCodexPrompt(job), env, true);
+        if (token !== this.runId) return {result: '', error: null};
+        const out = stripAnsi(r.stdout), err = stripAnsi(r.stderr);
+        const sid = this.parseSessionId(out + '\n' + err);
+        if (sid) this.codexSession = {id: sid, at: Date.now(), project: this.project};
+        if (r.code !== 0 && isUnknownOption(err + out) && i < variants.length - 1) continue;
+        if (i !== start) this.context.globalState.update(memoKey, i);
+        let last = '';
+        try { last = fs.readFileSync(lastFile, 'utf8').trim(); } catch {}
+        result = last || out.trim();
+        if (r.timedOut) error = new Error('Tiempo agotado; se terminó el proceso.');
+        else if (r.code !== 0) error = new Error('Código ' + r.code + ': ' + (err.slice(-2000) || out.slice(-800)));
+        break;
+      }
+    } catch (e) { error = e; }
+    finally { try { fs.rmSync(lastFile, {force: true}); } catch {} }
+    return {result, error};
+  }
+
+  /** Separa el bloque JSON de subtareas del texto del plan. */
+  parseSubtasks(plan) {
+    const re = /```json\s*([\s\S]*?)```/i;
+    const m = re.exec(plan);
+    if (!m) return {text: plan, subtasks: []};
+    let list = [];
+    try {
+      const obj = JSON.parse(m[1]);
+      list = (Array.isArray(obj) ? obj : obj.subtareas || obj.subtasks || []).filter(x => x && x.descripcion);
+    } catch { return {text: plan, subtasks: []}; }
+    const text = plan.replace(m[0], '').replace(/\n*##\s*Subtareas\s*\n*$/i, '').trim();
+    const subtasks = list.slice(0, 8).map((x, i) => ({
+      id: String(x.id || ('S' + (i + 1))).slice(0, 8),
+      size: /peque/i.test(String(x.tamano || x.size || '')) ? 'small' : 'large',
+      files: (Array.isArray(x.archivos || x.files) ? (x.archivos || x.files) : []).map(String).slice(0, 12),
+      deps: (Array.isArray(x.depende || x.deps) ? (x.depende || x.deps) : []).map(String),
+      desc: String(x.descripcion).slice(0, 600)
+    }));
+    return {text, subtasks};
+  }
+
+  /** Reparte: lo pequeño y aislado al ayudante; lo demás a Codex. */
+  assignSubtasks(subs, hasImages) {
+    const helper = this.agentFor('smallTaskAgent');
+    const largeFiles = new Set(subs.filter(s => s.size === 'large').flatMap(s => s.files));
+    return subs.map(s => {
+      const toHelper = helper !== 'codex' && s.size === 'small' && s.files.length <= 3 && !s.files.some(f => largeFiles.has(f));
+      const agent = toHelper ? helper : 'codex';
+      return {...s, agent, agentName: agent === 'codex' ? 'Codex' : ((agentsLib.find(cfg(), agent) || {}).name || agent), status: 'pending'};
+    });
+  }
+
+  /**
+   * Ejecuta las subtareas: en paralelo cuando no comparten archivos y sus dependencias terminaron
+   * (como máximo una a la vez por agente). Si el ayudante falla, la subtarea pasa a Codex.
+   * Devuelve {integrationPlan} para que Codex conecte todo.
+   */
+  async runSubtasks(job, token) {
+    const subs = job.subtasks.map(s => ({...s}));
+    const pm = job.planMsgId ? this.msg(job.planMsgId) : null;
+    const sync = () => { if (pm) { pm.subtasks = subs.map(x => ({...x})); this.save(); } this.updateTeamProgress(subs); };
+    const done = st => ['done', 'failed'].includes(st);
+    const running = new Map();
+    const busy = {};
+    sync();
+    while (true) {
+      if (token !== this.runId) return null;
+      const pending = subs.filter(x => x.status === 'pending');
+      if (!pending.length && !running.size) break;
+      let launched = false;
+      for (const s of pending) {
+        const depsOk = s.deps.every(d => { const x = subs.find(y => y.id === d); return !x || done(x.status); });
+        if (!depsOk || busy[s.agent]) continue;
+        const inUse = new Set([...running.keys()].flatMap(id => subs.find(y => y.id === id).files));
+        if (s.files.some(f => inUse.has(f))) continue;
+        s.status = 'running'; busy[s.agent] = true; launched = true;
+        sync();
+        const p = this.runOneSubtask(s, job, token).then(r => {
+          running.delete(s.id); busy[r.agent] = false;
+          if (r.ok) { s.status = 'done'; s.summary = r.summary; }
+          else if (s.agent !== 'codex') {
+            // Respaldo: la subtarea pasa a Codex
+            s.fallbackFrom = s.agentName; s.agent = 'codex'; s.agentName = 'Codex'; s.status = 'pending'; s.reason = r.reason;
+          } else { s.status = 'failed'; s.summary = r.reason; }
+          sync();
+        });
+        running.set(s.id, p);
+      }
+      if (running.size) await Promise.race(running.values());
+      else if (!launched && pending.length) pending.forEach(x => { x.deps = []; }); // dependencia imposible: se ignora
+    }
+    const lines = subs.map(x => '- ' + x.id + ' (' + x.agentName + (x.fallbackFrom ? ', antes ' + x.fallbackFrom : '') + ', ' + (x.status === 'done' ? 'hecha' : 'falló') + '): ' + x.desc + (x.files.length ? ' [' + x.files.join(', ') + ']' : '') + (x.summary ? '\n  Resultado: ' + String(x.summary).replace(/\s+/g, ' ').slice(0, 300) : ''));
+    const helpers = subs.filter(x => x.agent !== 'codex' && x.status === 'done').length;
+    const fallbacks = subs.filter(x => x.fallbackFrom).length;
+    this.add('system', 'Subtareas terminadas: ' + subs.filter(x => x.status === 'done').length + ' de ' + subs.length +
+      (helpers ? ' · ' + helpers + ' de un ayudante' : '') + (fallbacks ? ' · ' + fallbacks + ' pasaron a Codex' : '') + '. Codex integra y verifica.', {kind: 'route'});
+    return {integrationPlan: (job.plan || '') + '\n\nSUBTAREAS YA REALIZADAS (por varios agentes):\n' + lines.join('\n') +
+      '\n\nTU TRABAJO AHORA: revisa lo que hicieron las subtareas, conecta las piezas entre sí, completa lo que falte del plan o haya fallado y deja todo funcionando. No rehagas lo que ya está bien.'};
+  }
+
+  async runOneSubtask(s, job, token) {
+    const sub = {...job, task: 'Subtarea ' + s.id + ' de: ' + job.task, plan: 'Haz SOLO esta subtarea (' + s.id + '): ' + s.desc +
+      (s.files.length ? '\nArchivos: ' + s.files.join(', ') + '. No modifiques otros archivos salvo que sea imprescindible.' : '') +
+      '\nOtros agentes trabajan a la vez en otras partes; no toques lo que no es tuyo.', resumeId: null, subtasks: null};
+    const out = s.agent === 'codex' ? await this.codexOnce(sub, token) : await this.agentOnce(s.agent, sub, token);
+    if (out.error) return {ok: false, agent: s.agent, reason: out.error.message.slice(0, 300)};
+    return {ok: true, agent: s.agent, summary: out.result};
+  }
+
+  updateTeamProgress(subs) {
+    const run = subs.filter(x => x.status === 'running').map(x => x.agentName + ': ' + x.id);
+    const doneN = subs.filter(x => x.status === 'done').length;
+    this.setProgress(doneN + ' de ' + subs.length + ' subtareas' + (run.length ? ' · trabajando ' + run.join(' · ') : ''));
+    this.push();
+  }
+
+  /** Una ejecución de un agente ayudante (Grok o personalizado). Devuelve {result, error}. */
+  async agentOnce(agentId, job, token) {
+    const agent = agentsLib.find(cfg(), agentId);
+    if (!agent) return {result: '', error: new Error('Agente no configurado: ' + agentId)};
+    const prompt = this.buildCodexPrompt(job).replace('Eres el implementador de Arkon.', 'Eres un agente implementador de Arkon. Haz el cambio directamente en los archivos.');
+    const run = agentsLib.plan(agent, {prompt, cwd: this.project, images: job.images, resumeId: null});
+    try {
+      const memoKey = 'arkon.agentVariant.' + agent.id;
+      const start = Math.min(this.context.globalState.get(memoKey, 0), run.variants.length - 1);
+      for (let i = start; i < run.variants.length; i++) {
+        const v = run.variants[i];
+        const r = await this.spawnTracked(agent.command, v.args, cfg().get('codexTimeoutMinutes', 30) * 60000, v.input, undefined, true);
+        if (token !== this.runId) return {result: '', error: null};
+        const out = stripAnsi(r.stdout), err = stripAnsi(r.stderr);
+        if (r.code !== 0 && isUnknownOption(err + out) && i < run.variants.length - 1) continue;
+        if (i !== start) this.context.globalState.update(memoKey, i);
+        const parsed = agentsLib.parse(agent, out);
+        if (r.timedOut) return {result: parsed.text, error: new Error('Tiempo agotado.')};
+        if (r.code !== 0 || parsed.isError) return {result: '', error: new Error((err || parsed.text || out).slice(-1500) || ('código ' + r.code))};
+        if (parsed.tokens) this.agentUsage = (this.agentUsage || 0) + parsed.tokens;
+        return {result: parsed.text, error: null};
+      }
+      return {result: '', error: new Error('No se pudo ejecutar ' + agent.name)};
+    } catch (e) {
+      return {result: '', error: e};
+    } finally { run.cleanup(); }
+  }
+
+}
+
+module.exports = CodexFeature;

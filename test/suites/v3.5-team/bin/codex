@@ -1,0 +1,18 @@
+#!/bin/bash
+if [ "$1" = "--version" ]; then echo "codex-cli 0.60"; exit 0; fi
+if [ "$1" = "login" ]; then echo "Logged in using ChatGPT"; exit 0; fi
+out=""; prev=""; for a in "$@"; do if [ "$prev" = "--output-last-message" ]; then out="$a"; fi; prev="$a"; done
+in=$(cat); echo "$@" >> /tmp/t6_codex_args; echo "---" >> /tmp/t6_codex_args; echo "$in" >> /tmp/t6_codex_in; echo "=====" >> /tmp/t6_codex_in
+if echo "$in" | grep -q "palabra OK"; then msg="OK";
+elif echo "$@" | grep -q "sandbox read-only"; then msg="Respuesta sobre el documento.";
+else
+  sid=$(echo "$in" | grep -o "Subtarea S[0-9]" | head -1 | cut -d' ' -f2)
+  echo "codex $sid start $(date +%s.%N)" >> /tmp/t6_timeline
+  sleep 1.2
+  if [ -n "$sid" ]; then f=$(echo "$sid" | tr 'S' 's'); echo "// $sid por codex" > src/$( [ "$sid" = S2 ] && echo b || ([ "$sid" = S1 ] && echo a || echo c)).js;
+  elif echo "$in" | grep -q "SUBTAREAS YA REALIZADAS"; then echo "// integración" >> src/app.js; echo "integracion" >> /tmp/t6_timeline;
+  else echo "// cambio" >> src/app.js; fi
+  echo "codex $sid end $(date +%s.%N)" >> /tmp/t6_timeline
+  msg="**Hecho** codex $sid"
+fi
+if [ -n "$out" ]; then printf "$msg" > "$out"; else printf "$msg"; fi

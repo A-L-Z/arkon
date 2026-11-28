@@ -1,0 +1,7 @@
+#!/bin/bash
+if [ "$1" = "--version" ]; then echo "2.1.0 (Claude Code)"; exit 0; fi
+for a in "$@"; do if [ "$a" = "--tools" ]; then echo "error: unknown option '--tools'" >&2; exit 1; fi; done
+echo "$@" >> /tmp/t2_claude_args
+cat > /tmp/t2_claude_in
+PLAN='## Resumen\nAgregar login.\n\n## Archivos\n- `src/routes/auth.js` — crear: rutas\n- `src/app.js` — modificar: registrar rutas\n- `old.txt` — eliminar: ya no se usa\n\n## Pasos\n1. Crear auth.js.\n\n## Comandos\n- `npm test`\n\n## Skills\n- estilo-api\n\n## Riesgos\n- Ninguno relevante.\n\n## Pruebas\n- npm test'
+printf '{"type":"result","subtype":"success","is_error":false,"result":"%s","usage":{"input_tokens":1800,"cache_read_input_tokens":0,"output_tokens":320},"total_cost_usd":0.0102}' "$PLAN"

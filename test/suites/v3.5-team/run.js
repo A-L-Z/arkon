@@ -1,0 +1,77 @@
+const Module=require('module');const path=require('path');const fs=require('fs');
+process.env.NODE_PATH=path.join(__dirname,'mock/node_modules');Module._initPaths();
+const vscode=require('vscode');vscode._conf.verifyCommand='off';
+vscode._conf.flowMode='smart';vscode._conf.smallTaskAgent='codex';const ext=require(process.env.ARKON_ROOT+'/extension.js');
+const gs={'arkon.setupShown':true};const ctx={subscriptions:[],workspaceState:{get:(k,d)=>d,update:async()=>{}},globalState:{get:(k,d)=>k in gs?gs[k]:d,update:async(k,v)=>{gs[k]=v}},globalStorageUri:{fsPath:'/tmp/t6-store'},extensionUri:vscode.Uri.file(process.env.ARKON_ROOT+'')};
+let p;vscode.window.registerWebviewViewProvider=(id,x)=>{p=x;return{dispose(){}}};ext.activate(ctx);
+const sent=[];p.resolveWebviewView({visible:true,webview:{cspSource:'x',asWebviewUri:u=>({toString:()=>'vscode-webview://'+u.fsPath}),options:{},html:'',postMessage:m=>{sent.push(m);return Promise.resolve(true)},onDidReceiveMessage:()=>({dispose(){}})},onDidChangeVisibility:()=>({dispose(){}}),onDidDispose:()=>({dispose(){}})});
+const last=()=>sent.filter(m=>m.type==='snapshot').pop();const msgs=()=>last().messages;const lastOf=r=>msgs().filter(m=>m.role===r).pop();
+const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1};
+const R=f=>{try{return fs.readFileSync(f,'utf8')}catch{return ''}};
+const lastBlock=(f,sep)=>R(f).split(sep).filter(x=>x.trim()).pop()||'';
+const b64=f=>fs.readFileSync(f).toString('base64');
+const PROJ=process.env.PROJ;
+(async()=>{
+ await p.handle({type:'ready'});
+ // ---- A. Agentes: estado, probar, iniciar sesión
+ await p.handle({type:'detectAgents'});
+ let rows=last().agentRows;
+ ok(rows.map(r=>r.id).join(',')==='claude,codex,grok' && rows.every(r=>r.installed),'Ajustes › Agentes lista Claude, Codex y Grok instalados');
+ ok(rows.find(r=>r.id==='claude').roles.includes('Planifica y divide') && rows.find(r=>r.id==='codex').roles.includes('Principal y respaldo'),'cada agente muestra su papel');
+ for (const id of ['claude','codex','grok']) await p.handle({type:'testAgent',id});
+ rows=last().agentRows;
+ ok(rows.every(r=>r.health&&r.health.state==='ok'),'Probar: los tres responden ('+rows.map(r=>r.id+'='+r.health.state).join(' ')+')');
+ fs.writeFileSync('/tmp/t6_grok_limit','1');
+ await p.handle({type:'testAgent',id:'grok'});
+ ok(last().agentRows.find(r=>r.id==='grok').health.state==='limit','Probar detecta Grok sin cuota');
+ await p.handle({type:'setSmallAgent',value:'grok'});
+ ok(p.agentFor('smallTaskAgent')==='codex','con Grok sin cuota, las tareas pequeñas van a Codex');
+ fs.unlinkSync('/tmp/t6_grok_limit');
+ await p.handle({type:'testAgent',id:'grok'});
+ ok(p.agentFor('smallTaskAgent')==='grok','al volver a probar con cuota, Grok vuelve a usarse');
+ const termsBefore=(vscode._terms||[]).length;
+ await p.handle({type:'loginAgent',id:'grok'});
+ ok((vscode._terms||[]).length===termsBefore+1,'Iniciar sesión en Grok abre una terminal con grok');
+ (vscode._terms||[]).slice(-1)[0].dispose();
+ // ---- C. Documentos
+ await p.handle({type:'attachFile',name:'requisitos.pdf',mime:'application/pdf',data:b64(__dirname+'/req.pdf')});
+ await p.handle({type:'attachFile',name:'manual.docx',mime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',data:b64(__dirname+'/manual.docx')});
+ await p.handle({type:'attachFile',name:'index.html',mime:'text/html',data:Buffer.from('<h1>Credi Mujer</h1><button id="pagar">Pagar</button>').toString('base64')});
+ await p.handle({type:'attachFile',name:'.env',mime:'text/plain',data:Buffer.from('SECRET=1').toString('base64')});
+ let at=last().attachments;
+ ok(at.length===3 && at.every(a=>a.kind==='doc' && !a.reading),'PDF, Word e HTML adjuntos; .env rechazado');
+ await p.handle({type:'task',text:'¿qué piden estos documentos?'});
+ const qin=lastBlock('/tmp/t6_codex_in','=====');
+ ok(qin.includes('enviar recibos por correo') && qin.includes('se pagan semanalmente') && qin.includes('id="pagar"'),'el texto del PDF, del Word y del HTML llega a la respuesta');
+ const um=msgs().filter(m=>m.role==='user').pop();
+ ok(um.files && um.files.length===3 && um.files[0].name==='requisitos.pdf','los documentos se ven en el mensaje');
+ ok(lastOf('answer') && last().attachments.length===0,'pregunta con documentos respondida en el chat');
+ // ---- B. Trabajo en equipo
+ fs.writeFileSync('/tmp/t6_timeline','');
+ await p.handle({type:'task',text:'crea el sistema completo de autenticación con roles y permisos, migración de base de datos y panel de administración'});
+ const cin=lastBlock('/tmp/t6_claude_in','=====');
+ ok(cin.includes('SUBTAREAS:'),'Claude recibe la instrucción de dividir en subtareas');
+ const plan=lastOf('plan');
+ ok(plan.subtasks && plan.subtasks.length===3 && !plan.text.includes('```json'),'plan con 3 subtareas y sin el bloque técnico visible');
+ const as=plan.subtasks.map(s=>s.id+':'+s.agentName+':'+s.status).join(' ');
+ ok(/S1:Grok:done S2:Codex:done S3:Grok:done/.test(as),'reparto y estados: '+as);
+ const tl=R('/tmp/t6_timeline').trim().split('\n').map(l=>l.split(' '));
+ const t=(who,sid,ev)=>{const x=tl.find(l=>l[0]===who&&l[1]===sid&&l[2]===ev);return x?Number(x[3]):NaN};
+ ok(t('grok','S1','start')<t('codex','S2','end') && t('codex','S2','start')<t('grok','S1','end'),'S1 (Grok) y S2 (Codex) trabajaron a la vez');
+ ok(t('grok','S3','start')>=t('codex','S2','end'),'S3 esperó a que terminara S2 (dependencia)');
+ ok(R('/tmp/t6_timeline').includes('integracion') && R(PROJ+'/src/app.js').includes('// integración'),'Codex integró al final');
+ ok(msgs().some(m=>m.kind==='route'&&/Subtareas terminadas: 3 de 3 · 2 de un ayudante/.test(m.text)),'resumen del trabajo en equipo en el chat');
+ const ch=lastOf('changes');
+ console.log('   archivos:',ch&&JSON.stringify(ch.files.map(f=>f.path+':'+f.status)));ok(ch && ['src/a.js','src/b.js','src/c.js','src/app.js'].every(f=>ch.files.some(x=>x.path===f)),'una sola revisión de cambios con todo');
+ // ---- B. Respaldo de subtareas
+ await p.handle({type:'acceptAll',msgId:ch.id});
+ fs.writeFileSync('/tmp/t6_grok_limit','1');
+ await p.handle({type:'task',text:'crea el sistema completo de autenticación con roles y permisos, migración de base de datos y panel de administración'});
+ const plan2=lastOf('plan');
+ const as2=plan2.subtasks.map(s=>s.id+':'+s.agentName+':'+s.status+(s.fallbackFrom?':de '+s.fallbackFrom:'')).join(' ');
+ ok(/S1:Codex:done:de Grok/.test(as2) && /S3:Codex:done:de Grok/.test(as2),'Grok sin cuota → sus subtareas pasan a Codex: '+as2);
+ fs.unlinkSync('/tmp/t6_grok_limit');
+ // ---- Detener mata todos los procesos
+ ok(p.procs instanceof Set,'Detener controla varios procesos a la vez');
+ process.exit();
+})().catch(e=>{console.error('ERROR',e);process.exit(1)});

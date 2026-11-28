@@ -1,0 +1,16 @@
+#!/bin/bash
+if [ "$1" = "--version" ]; then echo "2.1.0 (Claude Code)"; exit 0; fi
+in=$(cat); echo "$@" >> /tmp/t6_claude_args; echo "---" >> /tmp/t6_claude_args; echo "$in" >> /tmp/t6_claude_in; echo "=====" >> /tmp/t6_claude_in
+if echo "$@" | grep -q "Read,Grep,Glob" && [ -f /tmp/t6_maxturns ]; then echo '{"type":"result","subtype":"error_max_turns","is_error":true,"result":"","usage":{"input_tokens":4000,"output_tokens":50}}'; exit 1; fi
+if echo "$in" | grep -q "palabra OK"; then echo '{"type":"result","is_error":false,"result":"OK","usage":{"input_tokens":20,"output_tokens":2}}'; exit 0; fi
+if echo "$in" | grep -q "SUBTAREAS:"; then
+python3 - <<'PY'
+import json
+plan = "## Resumen\nLogin con formulario.\n\n## Archivos\n- `src/a.js` — crear: estilos\n- `src/b.js` — crear: lógica\n- `src/c.js` — crear: textos\n\n## Pasos\n1. Hacer todo.\n\n```json\n" + json.dumps({"subtareas":[
+ {"id":"S1","tamano":"pequena","archivos":["src/a.js"],"depende":[],"descripcion":"Estilos del formulario"},
+ {"id":"S2","tamano":"grande","archivos":["src/b.js"],"depende":[],"descripcion":"Lógica de autenticación"},
+ {"id":"S3","tamano":"pequena","archivos":["src/c.js"],"depende":["S2"],"descripcion":"Mensajes de error"}]}) + "\n```"
+print(json.dumps({"type":"result","is_error":False,"result":plan,"usage":{"input_tokens":1500,"output_tokens":300}}))
+PY
+exit 0; fi
+echo '{"type":"result","is_error":false,"result":"## Resumen\nRespuesta o plan simple.","usage":{"input_tokens":800,"output_tokens":100}}'

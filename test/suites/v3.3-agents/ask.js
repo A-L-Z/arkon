@@ -1,0 +1,42 @@
+const Module=require('module');const path=require('path');const fs=require('fs');
+process.env.NODE_PATH=path.join(__dirname,'mock/node_modules');Module._initPaths();
+const vscode=require('vscode');vscode._conf.verifyCommand='off';
+vscode._conf.flowMode='smart';vscode._conf.smallTaskAgent='codex';const ext=require(process.env.ARKON_ROOT+'/extension.js');
+const gs={'arkon.setupShown':true};const ctx={subscriptions:[],workspaceState:{get:(k,d)=>d,update:async()=>{}},globalState:{get:(k,d)=>k in gs?gs[k]:d,update:async(k,v)=>{gs[k]=v}},globalStorageUri:{fsPath:'/tmp/t5-store'},extensionUri:vscode.Uri.file(process.env.ARKON_ROOT+'')};
+let p;vscode.window.registerWebviewViewProvider=(id,x)=>{p=x;return{dispose(){}}};ext.activate(ctx);
+const sent=[];p.resolveWebviewView({visible:true,webview:{cspSource:'x',asWebviewUri:u=>({toString:()=>'x'}),options:{},html:'',postMessage:m=>{sent.push(m);return Promise.resolve(true)},onDidReceiveMessage:()=>({dispose(){}})},onDidChangeVisibility:()=>({dispose(){}}),onDidDispose:()=>({dispose(){}})});
+const last=()=>sent.filter(m=>m.type==='snapshot').pop();
+const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1};
+const R=f=>{try{return fs.readFileSync(f,'utf8')}catch{return ''}};
+(async()=>{
+ await p.handle({type:'ready'});
+ const Q=['¿cómo despliego el proyecto?','como desplegar el proyecto','de qué trata el proyecto','explícame cómo funciona el login','qué hace @src/app.js','analiza el proyecto y dime qué le falta','hay pruebas en este proyecto','¿por qué no carga la página de pagos?','/ask cómo corro las pruebas'];
+ const A=['agrega validación al formulario','arregla el login','instala las dependencias y que funcione en local','despliégalo en vercel','Quiero que me analices de qué trata el proyecto, instales las dependencias y que funcione en local','crea un README con los pasos de despliegue','cambia el color del botón','¿puedes agregar un botón de exportar?','documenta la API'];
+ const badQ=Q.filter(t=>!p.isQuestion(t)), badA=A.filter(t=>p.isQuestion(t));
+ ok(!badQ.length,'preguntas detectadas ('+Q.length+')'+(badQ.length?' — fallan: '+badQ.join(' | '):''));
+ ok(!badA.length,'peticiones de cambio no se confunden ('+A.length+')'+(badA.length?' — fallan: '+badA.join(' | '):''));
+ const before=R(process.env.PROJ+'/src/app.js');
+ const nChanges=last().messages.filter(m=>m.role==='changes').length;
+ await p.handle({type:'task',text:'¿cómo despliego el proyecto?'});
+ const s=last();
+ const args=R('/tmp/t5_codex_args').split('---').filter(x=>x.trim()).pop()||'';
+ ok(/--sandbox read-only/.test(args),'Codex responde en modo solo lectura');
+ ok(R(process.env.PROJ+'/src/app.js')===before,'no se modificó ningún archivo');
+ const an=s.messages.filter(m=>m.role==='answer').pop();
+ ok(an && an.text.startsWith('## Cómo desplegar') && an.agent==='Codex','respuesta en el chat: '+(an&&an.text.split('\n')[0]));
+ ok(s.messages.filter(m=>m.role==='changes').length===nChanges,'sin tarjeta de cambios');
+ ok(s.messages.some(m=>m.kind==='route'&&m.text.startsWith('Pregunta → Codex responde en el chat')),'ruta: Pregunta → respuesta en el chat');
+ ok(R('/tmp/t5_codex_in').includes('NO crees ni modifiques ningún archivo'),'instrucción explícita de no crear archivos');
+ // Claude Haiku como respondedor
+ await p.handle({type:'setQuestionAgent',value:'claude'});
+ await p.handle({type:'task',text:'de qué trata el proyecto'});
+ const cl=R('/tmp/t5_claude_args').split('---').filter(x=>x.trim()).pop()||'';
+ ok(/--model haiku/.test(cl),'con Claude responde Haiku');
+ ok(!/Formato de respuesta/.test(R('/tmp/t5_claude_in').split('=====').filter(x=>x.trim()).pop()),'sin el formato de plan en la pregunta');
+ // regla anti-.md en tareas normales
+ await p.handle({type:'setQuestionAgent',value:'codex'});
+ await p.handle({type:'setSmallAgent',value:'codex'});
+ await p.handle({type:'task',text:'cambia el color del botón a gris'});
+ ok(R('/tmp/t5_codex_in').split('=====').filter(x=>x.trim()).pop().includes('No crees archivos de documentación'),'tareas normales: regla de no crear .md');
+ process.exit();
+})().catch(e=>{console.error('ERROR',e);process.exit(1)});

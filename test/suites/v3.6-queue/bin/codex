@@ -1,0 +1,28 @@
+#!/bin/bash
+if [ "$1" = "--version" ]; then echo "codex-cli 0.60"; exit 0; fi
+if [ "$1" = "login" ]; then echo "Logged in using ChatGPT"; exit 0; fi
+out=""; prev=""; for a in "$@"; do if [ "$prev" = "--output-last-message" ]; then out="$a"; fi; prev="$a"; done
+in=$(cat); echo "$@" >> /tmp/t7_codex_args; echo "---" >> /tmp/t7_codex_args; echo "$in" >> /tmp/t7_codex_in; echo "=====" >> /tmp/t7_codex_in
+if echo "$in" | grep -q "palabra OK"; then msg="OK";
+elif echo "$@" | grep -q "sandbox read-only"; then msg="Respuesta sobre el documento.";
+elif echo "$in" | grep -q "DOS BLOQUES"; then
+  python3 - <<'PY'
+p='src/app.js'; L=open(p).read().split('\n')
+L[1]='const A = 2; // cambiado'
+L[18]='const B = 20; // cambiado'
+open(p,'w').write('\n'.join(L))
+PY
+  msg="**Hecho** dos bloques"
+else
+  echo "TAREA: $(echo "$in" | grep -A1 '^TAREA:' | tail -1)" >> /tmp/t7_order
+  sleep 0.8
+  sid=$(echo "$in" | grep -o "Subtarea S[0-9]" | head -1 | cut -d' ' -f2)
+  echo "codex $sid start $(date +%s.%N)" >> /tmp/t7_timeline
+  sleep 1.2
+  if [ -n "$sid" ]; then f=$(echo "$sid" | tr 'S' 's'); echo "// $sid por codex" > src/$( [ "$sid" = S2 ] && echo b || ([ "$sid" = S1 ] && echo a || echo c)).js;
+  elif echo "$in" | grep -q "SUBTAREAS YA REALIZADAS"; then echo "// integración" >> src/app.js; echo "integracion" >> /tmp/t7_timeline;
+  else echo "// cambio" >> src/app.js; fi
+  echo "codex $sid end $(date +%s.%N)" >> /tmp/t7_timeline
+  msg="**Hecho** codex $sid"
+fi
+if [ -n "$out" ]; then printf "$msg" > "$out"; else printf "$msg"; fi

@@ -1,0 +1,9 @@
+test/**
+scripts/**
+dist/**
+images/icon.svg
+PUBLICAR.md
+.github/**
+**/*.vsix
+.gitignore
+.vscodeignore

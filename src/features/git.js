@@ -1,0 +1,154 @@
+'use strict';
+const {vscode, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE_SCHEME, COMMAND_HELP, cfg, deco,
+  stripAnsi, buildEnv, killTree, runProcess, isUnknownOption, compactNumber, slug,
+  skillsLib, gitLib, router, redact, mentionsLib, serversLib, verifyLib, errorsLib, setupLib, commitMsg, agentsLib, docsLib, voiceLib, isArkonEditor} = require('../shared');
+
+// Git/GitHub, asistente de configuración y acciones sugeridas en los errores.
+class GitFeature {
+  // ---------- Git / GitHub ----------
+  async gitForm() {
+    await this.refreshGit();
+    const g = this.gitInfo;
+    if (!g.isRepo) { this.notice('Esta carpeta no es un repositorio Git. Ejecuta "git init" y conecta GitHub con "git remote add origin <url>".'); return; }
+    const last = [...this.messages].reverse().find(m => m.role === 'changes' && m.status !== 'reverted');
+    const task = last ? last.task : '';
+    const gen = commitMsg.generate(task || 'cambios', last ? last.files.filter(f => !(last.reverted || []).includes(f.path)) : []);
+    const message = gen.subject;
+    // Cierra formularios anteriores sin usar
+    this.messages.forEach(m => { if (m.role === 'git' && m.status === 'form') m.status = 'cancelled'; });
+    this.add('git', '', {status: 'form', message, body: gen.body, branch: g.branch, defaultBranch: g.defaultBranch, suggestedBranch: g.branch !== g.defaultBranch ? g.branch : 'arkon/' + slug(task || 'cambios'), dirty: g.dirty, remote: g.remote});
+  }
+  async gitSubmit(m) {
+    const g = this.msg(m.msgId);
+    if (!g || g.status !== 'form') return;
+    g.status = 'working'; this.save();
+    try {
+      g.params = {message: String(m.message || g.message).trim(), body: g.body || '', branch: String(m.branch || '').trim(), newBranch: !!m.newBranch, push: m.push !== false};
+      const r = await gitLib.commitAndPush(this.project, g.params);
+      g.status = 'done';
+      g.result = r;
+      g.text = (r.committed ? 'Commit ' + r.hash : 'Sin cambios nuevos para commit (' + r.hash + ')') + (r.pushed ? ' subido a origin/' + r.branch + '.' : ' en la rama ' + r.branch + '.');
+      // Los cambios subidos se dan por aceptados
+      this.messages.forEach(x => { if (x.role === 'changes' && x.status === 'pending') x.status = 'accepted'; });
+      await this.refreshMarks();
+    } catch (e) {
+      g.status = 'error';
+      g.text = e.message.slice(0, 800);
+      g.explain = errorsLib.explain(e.message);
+    }
+    this.save();
+    this.refreshGit();
+  }
+
+  async createPR(msgId) {
+    const g = this.msg(msgId);
+    if (!g || !g.result) return;
+    const title = (g.params && g.params.message) || g.message;
+    const body = ((g.body || '') + '\n\n_Creado con Arkon._').trim();
+    g.prStatus = 'working'; this.save();
+    try {
+      const pr = await gitLib.createPullRequest(this.project, {branch: g.result.branch, title, body});
+      g.pr = pr; g.prStatus = 'done';
+      if (!pr.created && !pr.existing) await vscode.env.openExternal(vscode.Uri.parse(pr.url));
+    } catch (e) { g.prStatus = 'error'; g.prError = e.message.slice(0, 400); }
+    this.save();
+  }
+
+  // ---------- asistente y acciones de errores ----------
+  async runSetup(force) {
+    const checks = await setupLib.check({claudeCmd: cfg().get('claudeCommand', 'claude'), codexCmd: cfg().get('codexCommand', 'codex'), project: this.project});
+    const ag = await this.detectAgents();
+    checks.push(ag.grok
+      ? {id: 'grok', label: 'Grok (opcional)', status: 'ok', detail: 'Instalado. Pruébalo para confirmar tu sesión y elígelo en Ajustes › Agentes.', action: {id: 'testGrok', label: 'Probar'}}
+      : {id: 'grok', label: 'Grok (opcional)', status: 'skip', detail: 'No instalado. Puede encargarse de tareas pequeñas y ahorrar uso de Codex.', action: {id: 'installGrok', label: 'Cómo instalarlo'}});
+    this.setup = {checks, at: new Date().toISOString()};
+    const problems = checks.filter(x => x.status === 'error' || x.status === 'warn');
+    if (!this.context.globalState.get('arkon.setupShown') || force) {
+      await this.context.globalState.update('arkon.setupShown', true);
+      if (problems.length || force) {
+        this.messages.forEach(m => { if (m.role === 'setup' && m.status === 'open') m.status = 'closed'; });
+        if (this.activeView === 'chat' || !force) this.add('setup', problems.length ? 'Faltan ' + problems.length + (problems.length === 1 ? ' cosa' : ' cosas') + ' por configurar' : 'Todo listo', {status: 'open'});
+      }
+    }
+    this.push();
+    return checks;
+  }
+
+  async saveIdentity(name, email, msgId) {
+    if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { vscode.window.showWarningMessage('Arkon: escribe tu nombre y un correo válido.'); return; }
+    await gitLib.setIdentity(this.project, name, email);
+    vscode.window.setStatusBarMessage('Arkon: identidad de Git guardada', 2500);
+    const m = msgId ? this.msg(msgId) : null;
+    if (m && m.role === 'identity') m.status = 'done';
+    // Si un envío a GitHub falló por esto, se reintenta solo
+    const g = [...this.messages].reverse().find(x => x.role === 'git' && x.status === 'error' && x.explain && /quién eres/.test(x.explain.title));
+    if (g && g.params) { g.status = 'form'; this.save(); await this.gitSubmit({msgId: g.id, ...g.params}); }
+    await this.runSetup(false);
+    this.save();
+  }
+
+  async doAction(id, m) {
+    const msg = m.msgId ? this.msg(m.msgId) : null;
+    const term = (name, cmd) => { const t = vscode.window.createTerminal({name, cwd: this.project || undefined, env: buildEnv()}); t.show(); t.sendText(cmd); };
+    switch (id) {
+      case 'gitIdentity': {
+        const cur = await gitLib.getIdentity(this.project);
+        this.messages.forEach(x => { if (x.role === 'identity' && x.status === 'open') x.status = 'closed'; });
+        this.add('identity', '', {status: 'open', name: cur.name, email: cur.email});
+        break;
+      }
+      case 'githubLogin':
+        try { await vscode.authentication.getSession('github', ['repo'], {createIfNone: true}); vscode.window.showInformationMessage('Arkon: sesión de GitHub iniciada. Vuelve a intentar el envío.'); }
+        catch (e) { vscode.window.showWarningMessage('Arkon: no se completó el inicio de sesión en GitHub.'); }
+        if (msg && msg.role === 'git' && msg.params) { msg.status = 'form'; this.save(); await this.gitSubmit({msgId: msg.id, ...msg.params}); }
+        break;
+      case 'gitPullRetry': {
+        const g = msg && msg.role === 'git' ? msg : null;
+        try {
+          const r = await gitLib.pullAndPush(this.project, g && g.params && g.params.newBranch ? g.params.branch : '');
+          if (g) { g.status = 'done'; g.result = {...(g.result || {}), branch: r.branch, hash: r.hash, pushed: true, committed: true}; g.text = 'Cambios traídos y subidos a origin/' + r.branch + ' (' + r.hash + ').'; g.explain = null; }
+        } catch (e) { if (g) { g.text = e.message.slice(0, 800); g.explain = errorsLib.explain(e.message); } else this.fail('No se pudo traer los cambios', e); }
+        this.save(); this.refreshGit();
+        break;
+      }
+      case 'gitPushUpstream':
+        if (msg && msg.params) { msg.status = 'form'; this.save(); await this.gitSubmit({msgId: msg.id, ...msg.params, push: true}); }
+        break;
+      case 'gitInit':
+        await require('./lib/util').exec('git', ['init'], this.project);
+        this.notice('Git inicializado en el proyecto.');
+        this.refreshGit();
+        break;
+      case 'openScm': await vscode.commands.executeCommand('workbench.view.scm'); break;
+      case 'openSetup': this.activeView = 'skills'; await this.runSetup(false); break;
+      case 'loginClaude': term('Arkon · Claude', cfg().get('claudeCommand', 'claude')); break;
+      case 'loginCodex': term('Arkon · Codex', cfg().get('codexCommand', 'codex') + ' login'); break;
+      case 'flowDirect': await cfg().update('flowMode', 'direct', vscode.ConfigurationTarget.Global); this.push(); break;
+      case 'stopServers': this.stopServers(); break;
+      case 'askFix':
+        if (msg && this.state === 'idle') {
+          const task = 'Resuelve este problema: ' + (msg.explain ? msg.explain.title : 'error');
+          this.add('user', task);
+          await this.runCodex({task, plan: null, skills: [], mentionsText: 'Salida del error:\n' + (msg.raw || msg.text || '').slice(-2500)});
+        }
+        break;
+      case 'installClaude': case 'installCodex': case 'installGit': case 'installNode': case 'installGrok':
+        await vscode.env.openExternal(vscode.Uri.parse(setupLib.INSTALL[id]));
+        break;
+      case 'dismiss': if (msg) { msg.status = 'closed'; this.save(); } break;
+      case 'fixVerify':
+        if (msg && this.state === 'idle') {
+          msg.actions = []; this.save();
+          const task = 'Haz que la verificación pase (' + (msg.results || []).filter(r => !r.ok).map(r => r.label).join(', ') + ')';
+          this.add('user', task);
+          await this.runCodex({task, plan: null, skills: [], agent: 'codex', mentionsText: 'Salida de la verificación que falló:\n' + (msg.failureText || '').slice(-4000)});
+        }
+        break;
+      case 'testGrok': await this.testAgent('grok'); break;
+      case 'loginGrok': this.loginAgent('grok'); break;
+    }
+  }
+
+}
+
+module.exports = GitFeature;

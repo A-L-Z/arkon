@@ -1,0 +1,12 @@
+#!/bin/bash
+if [ "$1" = "--version" ]; then echo "codex-cli 0.60"; exit 0; fi
+echo "$@" > /tmp/t2_codex_args; cat > /tmp/t2_codex_in
+out=""; prev=""; for a in "$@"; do if [ "$prev" = "--output-last-message" ]; then out="$a"; fi; prev="$a"; done
+echo "exec: npm test" >&2
+mkdir -p src/routes
+printf 'module.exports = (app) => {\n  app.post("/login", () => {});\n};\n' > src/routes/auth.js
+printf 'const app = require("express")();\nrequire("./routes/auth")(app);\napp.listen(5001);\n' > src/app.js
+rm -f old.txt
+echo "npm_cache=$npm_config_cache" > /tmp/t2_codex_env
+msg='**Hecho**: login agregado.\n**Comandos**: `npm test` ok.'
+if [ -n "$out" ]; then printf "$msg" > "$out"; else printf "$msg"; fi

@@ -1,0 +1,507 @@
+{
+  "name": "duo-ai-local",
+  "displayName": "Arkon",
+  "description": "Agente de desarrollo para VS Code: Claude planifica, Codex y Grok implementan, tú revisas cada cambio y lo subes a GitHub. Usa tus propias cuentas; Arkon no guarda ni envía tus claves.",
+  "version": "4.2.0",
+  "publisher": "local-duo",
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#141414",
+    "theme": "dark"
+  },
+  "keywords": [
+    "claude",
+    "codex",
+    "grok",
+    "ai",
+    "agente",
+    "agent",
+    "copilot",
+    "chat",
+    "git",
+    "español"
+  ],
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Other"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Arkon ejecuta agentes que modifican archivos y comandos del proyecto, por eso solo funciona en carpetas de confianza."
+    },
+    "virtualWorkspaces": false
+  },
+  "scripts": {
+    "test": "node test/run.js",
+    "package": "node scripts/package.js"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "arkon",
+          "title": "Arkon",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "arkon": [
+        {
+          "id": "arkon.chat",
+          "name": "Chat",
+          "type": "webview"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "duoAI.open",
+        "title": "Abrir chat",
+        "icon": "$(comment-discussion)",
+        "category": "Arkon"
+      },
+      {
+        "command": "duoAI.refreshContext",
+        "title": "Actualizar contexto",
+        "icon": "$(refresh)",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.selectProject",
+        "title": "Seleccionar proyecto",
+        "icon": "$(folder-opened)",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.diagnose",
+        "title": "Diagnóstico",
+        "icon": "$(info)",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.testConnection",
+        "title": "Probar Claude y Codex",
+        "icon": "$(plug)",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.clearHistory",
+        "title": "Nueva conversación",
+        "icon": "$(clear-all)",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.openMemory",
+        "title": "Editar memoria del proyecto",
+        "category": "Arkon",
+        "icon": "$(book)"
+      },
+      {
+        "command": "arkon.showSkills",
+        "title": "Ajustes y skills",
+        "category": "Arkon",
+        "icon": "$(settings)"
+      },
+      {
+        "command": "arkon.fixDiagnostic",
+        "title": "Arreglar con Arkon",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.askSelection",
+        "title": "Enviar selección a Arkon",
+        "category": "Arkon",
+        "icon": "$(comment)"
+      },
+      {
+        "command": "arkon.mentionFile",
+        "title": "Mencionar en Arkon",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.runServers",
+        "title": "Ejecutar proyecto",
+        "category": "Arkon",
+        "icon": "$(play)"
+      },
+      {
+        "command": "arkon.stopServers",
+        "title": "Detener servidores",
+        "category": "Arkon",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "arkon.runSetup",
+        "title": "Revisar configuración",
+        "category": "Arkon",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "arkon.dictate",
+        "title": "Dictar por voz",
+        "category": "Arkon",
+        "icon": "$(mic)"
+      },
+      {
+        "command": "arkon.dictationSend",
+        "title": "Enviar dictado a Arkon",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.dictationCancel",
+        "title": "Cancelar dictado",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.hunkAccept",
+        "title": "Aceptar bloque",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.hunkRevert",
+        "title": "Deshacer bloque",
+        "category": "Arkon"
+      }
+    ],
+    "configuration": {
+      "title": "Arkon",
+      "properties": {
+        "duoAI.claudeCommand": {
+          "type": "string",
+          "default": "claude",
+          "description": "Comando o ruta completa del CLI de Claude Code (p. ej. /opt/homebrew/bin/claude)",
+          "scope": "machine"
+        },
+        "duoAI.codexCommand": {
+          "type": "string",
+          "default": "codex",
+          "description": "Comando o ruta completa del CLI de Codex (p. ej. /opt/homebrew/bin/codex)",
+          "scope": "machine"
+        },
+        "duoAI.maxContextChars": {
+          "type": "number",
+          "default": 6500,
+          "minimum": 1000,
+          "maximum": 20000,
+          "description": "Máximo de caracteres de contexto local enviados a Claude (resumen + memoria + código relevante)"
+        },
+        "duoAI.claudeTimeoutMinutes": {
+          "type": "number",
+          "default": 10,
+          "minimum": 1,
+          "maximum": 60,
+          "description": "Minutos máximos para que Claude genere el plan"
+        },
+        "duoAI.codexTimeoutMinutes": {
+          "type": "number",
+          "default": 30,
+          "minimum": 1,
+          "maximum": 120,
+          "description": "Minutos máximos para que Codex implemente"
+        },
+        "duoAI.flowMode": {
+          "type": "string",
+          "enum": [
+            "team",
+            "smart",
+            "auto",
+            "approve",
+            "direct"
+          ],
+          "enumDescriptions": [
+            "Equipo: Claude analiza siempre (también imágenes), Arkon reparte entre Codex y el ayudante (Grok) y Codex integra",
+            "Ahorro: tareas pequeñas directo a Codex o al ayudante, medianas con Haiku y grandes con el modelo principal",
+            "Claude planifica y Codex ejecuta sin esperar aprobación",
+            "Claude planifica y esperas tu aprobación",
+            "Codex ejecuta directamente sin plan de Claude"
+          ],
+          "default": "team",
+          "description": "Cómo se ejecuta cada solicitud"
+        },
+        "duoAI.accessMode": {
+          "type": "string",
+          "enum": [
+            "full",
+            "network",
+            "workspace"
+          ],
+          "enumDescriptions": [
+            "Sin sandbox: Codex puede instalar programas, usar internet y escribir en cualquier carpeta",
+            "Codex puede usar internet pero solo escribir en el proyecto y /tmp",
+            "Codex solo escribe en el proyecto, sin internet"
+          ],
+          "default": "full",
+          "description": "Permisos de Codex"
+        },
+        "duoAI.claudeModel": {
+          "type": "string",
+          "default": "sonnet",
+          "description": "Modelo de Claude para planificar (sonnet, haiku, opus o vacío para el predeterminado)"
+        },
+        "duoAI.claudeReadFiles": {
+          "type": "boolean",
+          "default": false,
+          "description": "Permitir que Claude lea archivos por su cuenta. Desactivado = modo ahorro: Arkon selecciona el código relevante y Claude responde en un solo paso"
+        },
+        "duoAI.claudeMaxTurns": {
+          "type": "number",
+          "default": 6,
+          "minimum": 1,
+          "maximum": 30,
+          "description": "Máximo de pasos de Claude cuando puede leer archivos"
+        },
+        "duoAI.codexModel": {
+          "type": "string",
+          "default": "",
+          "description": "Modelo de Codex (vacío = el de tu configuración de Codex)"
+        },
+        "duoAI.codexReasoning": {
+          "type": "string",
+          "enum": [
+            "",
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "default": "medium",
+          "description": "Esfuerzo de razonamiento de Codex (menos = más rápido y menos consumo)"
+        },
+        "duoAI.verifyCommand": {
+          "type": "string",
+          "default": "auto",
+          "description": "Verificación después de Codex: \"auto\" (detecta test/build/lint en package.json), \"off\" para desactivarla, o un comando propio (p. ej. \"npm run build && npm test\")",
+          "scope": "machine"
+        },
+        "duoAI.verifyRetries": {
+          "type": "number",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Cuántas veces Codex intenta corregir si la verificación falla"
+        },
+        "duoAI.dailyTokenBudget": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "description": "Límite diario de tokens de Claude (0 = sin límite). Al llegar, las tareas van directo a Codex"
+        },
+        "duoAI.branchPerTask": {
+          "type": "boolean",
+          "default": false,
+          "description": "Si estás en la rama principal, cada tarea de Codex se hace en una rama nueva arkon/…"
+        },
+        "duoAI.smallTaskAgent": {
+          "type": "string",
+          "default": "auto",
+          "description": "Quién hace las tareas pequeñas y subtareas pequeñas: auto (Grok si está instalado), codex, grok o custom:<nombre>. Si falla o llega a su límite, Codex se encarga"
+        },
+        "duoAI.planExecutor": {
+          "type": "string",
+          "default": "codex",
+          "description": "Quién ejecuta los planes de Claude: codex, grok o custom:<nombre>. Si falla, Codex se encarga"
+        },
+        "duoAI.grokCommand": {
+          "type": "string",
+          "default": "grok",
+          "description": "Comando o ruta completa de Grok Build (grok)",
+          "scope": "machine"
+        },
+        "duoAI.grokModel": {
+          "type": "string",
+          "default": "",
+          "description": "Modelo de Grok (vacío = el predeterminado de Grok Build)"
+        },
+        "duoAI.customAgents": {
+          "type": "array",
+          "default": [],
+          "description": "Agentes de terminal adicionales. Ejemplo: {\"name\": \"opencode\", \"command\": \"opencode\", \"args\": [\"run\", \"{prompt}\"]}. En args puedes usar {prompt}, {promptFile}, {cwd} e {images}; con \"stdin\": true la instrucción se envía por la entrada estándar",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "command"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "command": {
+                "type": "string"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "stdin": {
+                "type": "boolean"
+              }
+            }
+          },
+          "scope": "machine"
+        },
+        "duoAI.questionAgent": {
+          "type": "string",
+          "enum": [
+            "codex",
+            "claude"
+          ],
+          "enumDescriptions": [
+            "Codex lee el proyecto en modo solo lectura y responde (no gasta tokens de Claude)",
+            "Claude Haiku responde con el contexto local (más rápido, gasta pocos tokens de Claude)"
+          ],
+          "default": "codex",
+          "description": "Quién responde las preguntas (respuestas en el chat, sin modificar archivos)"
+        },
+        "duoAI.splitTasks": {
+          "type": "boolean",
+          "default": true,
+          "description": "Trabajo en equipo: en tareas medianas y grandes, Claude divide en subtareas; las pequeñas van al agente de tareas pequeñas (p. ej. Grok) y las grandes a Codex, que al final integra y verifica"
+        },
+        "duoAI.voiceInput": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "native",
+            "editor"
+          ],
+          "default": "auto",
+          "enumDescriptions": [
+            "Micrófono en el chat dentro del editor Arkon; en VS Code, el dictado del editor",
+            "Siempre el micrófono en el chat (requiere un editor que lo permita)",
+            "Siempre el dictado del editor de VS Code"
+          ],
+          "description": "Cómo funciona el botón del micrófono."
+        },
+        "duoAI.voiceModel": {
+          "type": "string",
+          "enum": [
+            "tiny",
+            "base",
+            "small"
+          ],
+          "default": "base",
+          "enumDescriptions": [
+            "31 MB · rápido, menos preciso",
+            "57 MB · equilibrado",
+            "181 MB · más preciso, más lento"
+          ],
+          "description": "Modelo de Whisper para el dictado local (se descarga una sola vez)."
+        },
+        "duoAI.voiceLanguage": {
+          "type": "string",
+          "default": "es",
+          "description": "Idioma del dictado (código como es, en, pt; \"auto\" para detectarlo)."
+        }
+      }
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "arkon.clearHistory",
+          "when": "view == arkon.chat",
+          "group": "navigation@1"
+        },
+        {
+          "command": "arkon.selectProject",
+          "when": "view == arkon.chat",
+          "group": "1_project@1"
+        },
+        {
+          "command": "duoAI.refreshContext",
+          "when": "view == arkon.chat",
+          "group": "1_project@2"
+        },
+        {
+          "command": "arkon.openMemory",
+          "when": "view == arkon.chat",
+          "group": "1_project@3"
+        },
+        {
+          "command": "arkon.testConnection",
+          "when": "view == arkon.chat",
+          "group": "2_tools@1"
+        },
+        {
+          "command": "arkon.diagnose",
+          "when": "view == arkon.chat",
+          "group": "2_tools@2"
+        },
+        {
+          "command": "arkon.runSetup",
+          "when": "view == arkon.chat",
+          "group": "2_tools@0"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "arkon.askSelection",
+          "when": "editorHasSelection",
+          "group": "arkon@1"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "arkon.mentionFile",
+          "when": "!explorerResourceIsFolder",
+          "group": "arkon@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "arkon.fixDiagnostic",
+          "when": "false"
+        },
+        {
+          "command": "arkon.mentionFile",
+          "when": "false"
+        },
+        {
+          "command": "arkon.dictationSend",
+          "when": "arkon.dictating"
+        },
+        {
+          "command": "arkon.dictationCancel",
+          "when": "arkon.dictating"
+        },
+        {
+          "command": "arkon.hunkAccept",
+          "when": "false"
+        },
+        {
+          "command": "arkon.hunkRevert",
+          "when": "false"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "arkon.dictationSend",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "arkon.dictating && editorTextFocus && resourceFilename == 'arkon-dictado.md'"
+      },
+      {
+        "command": "arkon.dictationCancel",
+        "key": "escape",
+        "when": "arkon.dictating && editorTextFocus && resourceFilename == 'arkon-dictado.md' && !suggestWidgetVisible"
+      }
+    ]
+  }
+}

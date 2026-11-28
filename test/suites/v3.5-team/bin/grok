@@ -1,0 +1,15 @@
+#!/bin/bash
+if [ "$1" = "--version" ]; then echo "grok 1.2.0"; exit 0; fi
+pf=""; p=""; prev=""; for a in "$@"; do [ "$prev" = "--prompt-file" ] && pf="$a"; [ "$prev" = "-p" ] && p="$a"; prev="$a"; done
+txt="$p"; [ -n "$pf" ] && txt=$(cat "$pf")
+echo "$txt" >> /tmp/t6_grok_in; echo "=====" >> /tmp/t6_grok_in
+if [ -f /tmp/t6_grok_limit ]; then echo "Error: rate limit reached, upgrade to SuperGrok" >&2; exit 1; fi
+if echo "$txt" | grep -q "palabra OK"; then echo '{"text":"OK","sessionId":"g","usage":{"input_tokens":10,"output_tokens":1}}'; exit 0; fi
+sid=$(echo "$txt" | grep -o "Subtarea S[0-9]" | head -1 | cut -d' ' -f2)
+echo "grok $sid start $(date +%s.%N)" >> /tmp/t6_timeline
+sleep 1.2
+[ "$sid" = S1 ] && echo "// S1 por grok" > src/a.js
+[ "$sid" = S3 ] && echo "// S3 por grok" > src/c.js
+[ -z "$sid" ] && echo "// grok" >> src/app.js
+echo "grok $sid end $(date +%s.%N)" >> /tmp/t6_timeline
+echo '{"text":"**Hecho** grok '"$sid"'","sessionId":"g","usage":{"input_tokens":500,"output_tokens":60}}'

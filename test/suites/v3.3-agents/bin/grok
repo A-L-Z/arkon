@@ -1,0 +1,8 @@
+#!/bin/bash
+if [ "$1" = "--version" ]; then echo "grok 1.2.0"; exit 0; fi
+echo "$@" >> /tmp/t5_grok_args; echo "---" >> /tmp/t5_grok_args
+pf=""; prev=""; for a in "$@"; do if [ "$prev" = "--prompt-file" ]; then pf="$a"; fi; prev="$a"; done
+[ -n "$pf" ] && cat "$pf" >> /tmp/t5_grok_in
+if [ -f /tmp/t5_grok_limit ]; then echo "Error: rate limit reached for free plan, upgrade to SuperGrok" >&2; exit 1; fi
+echo "// grok estuvo aquí" >> src/app.js
+echo '{"text":"**Hecho**: cambio pequeño aplicado por Grok.","stopReason":"end_turn","sessionId":"g-123","usage":{"input_tokens":900,"output_tokens":120},"cost":0}'

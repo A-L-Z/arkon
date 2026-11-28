@@ -1,0 +1,12 @@
+#!/bin/bash
+# whisper-cli falso para las pruebas: comprueba los argumentos y devuelve un texto fijo
+echo "whisper_init_from_file: cargando modelo" >&2
+args="$*"
+[[ "$args" == *"-m "* && "$args" == *"-f "* && "$args" == *"-nt"* ]] || { echo "argumentos inválidos: $args" >&2; exit 2; }
+f=$(echo "$args" | sed -E 's/.*-f ([^ ]+).*/\1/')
+[[ -f "$f" ]] || { echo "no existe $f" >&2; exit 3; }
+lang=$(echo "$args" | sed -E 's/.*-l ([^ ]+).*/\1/')
+echo "$lang" > /tmp/t7_whisper_lang
+echo ""
+echo " [BLANK_AUDIO]"
+echo " Agrega un botón de exportar a Excel."

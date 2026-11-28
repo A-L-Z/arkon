@@ -1,0 +1,25 @@
+name: Publicar
+on:
+  push:
+    tags: ['v*']
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # Trusted Publishing del Marketplace: sin tokens guardados
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
+      - run: npm test
+      - run: npx @vscode/vsce package --out arkon.vsix
+      - name: Visual Studio Marketplace
+        run: npx @vscode/vsce publish --oidc --packagePath arkon.vsix
+      - name: Open VSX
+        if: ${{ env.OVSX_PAT != '' }}
+        run: npx ovsx publish arkon.vsix
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}

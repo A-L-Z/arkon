@@ -1,0 +1,11 @@
+#!/bin/bash
+if [ "$1" = "--version" ]; then echo "codex-cli 0.60"; exit 0; fi
+if [ "$1" = "login" ] && [ "$2" = "status" ]; then echo "Logged in using ChatGPT"; exit 0; fi
+out=""; prev=""; resume=""; for a in "$@"; do if [ "$prev" = "--output-last-message" ]; then out="$a"; fi; if [ "$prev" = "resume" ]; then resume="$a"; fi; prev="$a"; done
+echo "$@" >> /tmp/t5_codex_args; echo "---" >> /tmp/t5_codex_args
+if [ -n "$resume" ]; then in="${@: -1}"; else in=$(cat); fi
+echo "$in" >> /tmp/t5_codex_in; echo "=====" >> /tmp/t5_codex_in
+echo "session id: 11111111-2222-3333-4444-$(printf '%012d' $(( $(cat /tmp/t5_n 2>/dev/null || echo 0) + 1 )))" >&2
+n=$(cat /tmp/t5_n 2>/dev/null || echo 0); echo $((n+1)) > /tmp/t5_n
+if echo "$@" | grep -q "sandbox read-only"; then msg="## Cómo desplegar\n1. npm install\n2. npm run build"; else echo "// cambio $n" >> src/app.js; msg="**Hecho**: listo."; fi
+if [ -n "$out" ]; then printf "$msg" > "$out"; else printf "$msg"; fi

@@ -1,0 +1,3 @@
+#!/bin/bash
+if [ "$1" = "auth" ]; then exit 0; fi
+if [ "$1" = "pr" ]; then echo "$@" > /tmp/t4_gh; echo "https://github.com/alz/proj/pull/7"; exit 0; fi

@@ -1,0 +1,77 @@
+const Module=require('module');const path=require('path');const fs=require('fs');
+process.env.NODE_PATH=path.join(__dirname,'mock/node_modules');Module._initPaths();
+const vscode=require('vscode');vscode._conf.verifyCommand='off';vscode._conf.flowMode='direct';vscode._conf.smallTaskAgent='codex';
+const ext=require(process.env.ARKON_ROOT+'/extension.js');
+const gs={'arkon.setupShown':true};const ctx={subscriptions:[],workspaceState:{get:(k,d)=>d,update:async()=>{}},globalState:{get:(k,d)=>k in gs?gs[k]:d,update:async(k,v)=>{gs[k]=v}},globalStorageUri:{fsPath:'/tmp/t7-store'},extensionUri:vscode.Uri.file(process.env.ARKON_ROOT+'')};
+let p;vscode.window.registerWebviewViewProvider=(id,x)=>{p=x;return{dispose(){}}};ext.activate(ctx);
+const sent=[];p.resolveWebviewView({visible:true,webview:{cspSource:'x',asWebviewUri:u=>({toString:()=>'x'}),options:{},html:'',postMessage:m=>{sent.push(m);return Promise.resolve(true)},onDidReceiveMessage:()=>({dispose(){}})},onDidChangeVisibility:()=>({dispose(){}}),onDidDispose:()=>({dispose(){}})});
+const last=()=>sent.filter(m=>m.type==='snapshot').pop();const msgs=()=>last().messages;const lastOf=r=>msgs().filter(m=>m.role===r).pop();
+const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1};
+const R=f=>{try{return fs.readFileSync(f,'utf8')}catch{return ''}};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));const PROJ=process.env.PROJ;
+let info=[];vscode.window.showInformationMessage=async m=>{info.push(m)};
+(async()=>{
+ await p.handle({type:'ready'});
+ // ---- Cola
+ const a=p.handle({type:'task',text:'tarea uno'});await wait(150);
+ await p.handle({type:'task',text:'tarea dos'});
+ await p.handle({type:'task',text:'tarea tres'});
+ ok(last().queue.length===2 && last().queue[0].text==='tarea dos','mientras trabaja, las nuevas tareas quedan en cola (2)');
+ await p.handle({type:'queueRunNow',id:last().queue[1].id});
+ ok(last().queue[0].text==='tarea tres','"Hacer a continuación" reordena la cola');
+ await a; await wait(200);
+ const order=R('/tmp/t7_order').trim().split('\n').map(l=>l.replace('TAREA: ',''));
+ ok(order.join(' | ')==='tarea uno | tarea tres | tarea dos','se ejecutan en orden: '+order.join(' | '));
+ ok(last().queue.length===0 && info.some(m=>/terminó 2 tareas de la cola/.test(m)),'aviso al terminar la cola (ventana sin foco)');
+ // pausa con Detener
+ for (const id of msgs().filter(m=>m.role==='changes'&&m.status==='pending').map(m=>m.id)) await p.handle({type:'acceptAll',msgId:id});
+ const b=p.handle({type:'task',text:'tarea cuatro'});await wait(150);
+ await p.handle({type:'task',text:'tarea cinco'});
+ await p.handle({type:'stop'});await b;await wait(100);
+ ok(last().queuePaused && last().queue.length===1,'Detener pone la cola en pausa');
+ await p.handle({type:'queueResume'});await wait(1500);
+ ok(R('/tmp/t7_order').includes('tarea cinco') && last().queue.length===0,'Reanudar continúa con la cola');
+ for (const id of msgs().filter(m=>m.role==='changes'&&m.status==='pending').map(m=>m.id)) await p.handle({type:'acceptAll',msgId:id});
+ // ---- Comandos rápidos
+ await p.handle({type:'task',text:'/ayuda'});
+ ok(lastOf('system').text.startsWith('Comandos rápidos:'),'/ayuda lista los comandos');
+ await p.handle({type:'task',text:'/test'});
+ ok(lastOf('verify') && lastOf('verify').ok && lastOf('verify').text==='Verificación correcta','/test ejecuta la verificación');
+ vscode._diags.length=0;vscode._diags.push([vscode.Uri.file(PROJ+'/src/app.js'),[{severity:0,message:'B is not defined',range:{start:{line:18},end:{line:18}},source:'eslint'}]]);
+ await p.handle({type:'task',text:'/fix el de la variable B'});
+ const fin=R('/tmp/t7_codex_in').split('=====').filter(x=>x.trim()).pop();
+ ok(fin.includes('Arregla los errores del panel de Problemas: el de la variable B') && fin.includes('B is not defined'),'/fix manda los errores del panel con el detalle');
+ for (const id of msgs().filter(m=>m.role==='changes'&&m.status==='pending').map(m=>m.id)) await p.handle({type:'acceptAll',msgId:id});
+ await p.handle({type:'task',text:'/explica la estructura del proyecto'});
+ ok(lastOf('answer') && /sandbox read-only/.test(R('/tmp/t7_codex_args').split('---').filter(x=>x.trim()).pop()),'/explica responde en el chat sin tocar archivos');
+ // ---- Aceptar / deshacer por bloque
+ require('child_process').execSync('git add -A && git commit -qm base',{cwd:PROJ});
+ await p.handle({type:'task',text:'haz DOS BLOQUES de cambios'});
+ const ch=lastOf('changes');
+ const mark=p.fileMarks.get(PROJ+'/src/app.js');
+ ok(mark && mark.hunks.length===2,'el archivo muestra 2 bloques separados');
+ const lenses=vscode._lens.provideCodeLenses({uri:{fsPath:PROJ+'/src/app.js'},lineCount:20});
+ ok(lenses.filter(l=>l.command.title==='Deshacer bloque').length===2 && lenses.filter(l=>l.command.title==='Aceptar bloque').length===2,'en el editor: Aceptar bloque / Deshacer bloque en cada uno');
+ const second=mark.hunks.find(h=>h.start===18);
+ await p.revertHunk(ch.id,'src/app.js',second.sig);
+ const txt=R(PROJ+'/src/app.js');
+ ok(txt.includes('const A = 2; // cambiado') && txt.includes('const B = 10;') && !txt.includes('B = 20'),'deshacer un bloque deja el otro intacto');
+ const m2=p.fileMarks.get(PROJ+'/src/app.js');
+ ok(m2 && m2.hunks.length===1,'queda 1 bloque por revisar');
+ await p.acceptHunk(ch.id,'src/app.js',m2.hunks[0].sig);
+ ok(!p.fileMarks.has(PROJ+'/src/app.js') && (p.msg(ch.id).accepted||[]).includes('src/app.js'),'aceptar el último bloque acepta el archivo');
+ // ---- Dictado
+ await p.handle({type:'dictate'});
+ ok(vscode._calls.some(c=>c[0]==='workbench.action.editorDictation.start') && vscode._calls.some(c=>c[0]==='setContext'&&c[1]==='arkon.dictating'&&c[2]===true),'Dictar abre el editor y arranca el dictado de VS Code');
+ fs.writeFileSync(p.dictationFile,'agrega un botón de exportar a excel en reportes\n');
+ await p.dictationSend();await wait(400);
+ const dfin=sent.filter(m=>m.type==='dictation').pop();
+ ok(dfin && dfin.on===false && dfin.final==='agrega un botón de exportar a excel en reportes','el texto dictado pasa al chat');
+ ok(vscode._calls.some(c=>c[0]==='workbench.action.editorDictation.stop'),'se detiene el dictado al enviar');
+ const lz=vscode._lens.provideCodeLenses({uri:{fsPath:p.dictationFile}});
+ ok(lz.map(l=>l.command.title).join('|')==='Enviar a Arkon (Ctrl+Enter)|Cancelar','el editor de dictado muestra Enviar / Cancelar');
+ vscode._noDictation=true;let warned='';vscode.window.showWarningMessage=async m=>{warned=m};
+ await p.handle({type:'dictate'});
+ ok(/dictation.enabled/.test(warned),'si el dictado no está disponible, explica cómo activarlo');
+ process.exit();
+})().catch(e=>{console.error('ERROR',e);process.exit(1)});

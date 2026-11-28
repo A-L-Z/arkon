@@ -1,1 +1,5 @@
+# Carpeta personal propia para la prueba, con una skill de ejemplo (no depende de la computadora)
+rm -rf home && mkdir -p home/.arkon/skills/estilo-api
+printf -- '---\nname: estilo-api\ndescription: Convenciones para rutas Express\n---\n# Estilo\n' > home/.arkon/skills/estilo-api/SKILL.md
+git config --file home/.gitconfig user.email t@t && git config --file home/.gitconfig user.name T && git config --file home/.gitconfig init.defaultBranch main
 rm -rf proj remote.git /tmp/t2-store /tmp/t2_* && mkdir -p proj/src && cd proj && git init -q -b main && git config user.email t@t && git config user.name T && printf 'const app = require("express")();\napp.listen(5001);\n' > src/app.js && echo old > old.txt && echo '{"name":"proj","scripts":{"test":"echo ok"},"dependencies":{"express":"4"}}' > package.json && echo node_modules > .gitignore && git add -A && git commit -qm init && git init -q --bare ../remote.git && git remote add origin ../remote.git && git push -q -u origin main 2>/dev/null; echo READY

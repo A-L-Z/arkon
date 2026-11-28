@@ -4,6 +4,17 @@ Agente de desarrollo para VS Code, en español. Describes lo que quieres y **Cla
 
 Arkon no trae cuentas ni claves propias. Cada persona usa sus propias cuentas de Claude Code y Codex, y todo se procesa en su computadora.
 
+## Instalación
+
+1. Descarga el archivo `arkon-<versión>.vsix` de la última versión en [Releases](https://github.com/A-L-Z/arkon/releases/latest).
+2. En VS Code ve a **Extensiones** › **⋯** › **Install from VSIX…** y elige el archivo, o ejecuta:
+
+   ```bash
+   code --install-extension arkon-<versión>.vsix
+   ```
+
+Funciona en VS Code, Cursor, VSCodium y Windsurf. Si prefieres un editor con Arkon ya integrado, mira [Arkon Editor](https://github.com/A-L-Z/arkon-editor).
+
 ## Requisitos
 
 - VS Code 1.90 o superior.

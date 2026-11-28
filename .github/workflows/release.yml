@@ -1,0 +1,41 @@
+name: Publicar versión
+
+# Empaqueta la extensión y la publica en Releases con el .vsix listo para instalar.
+# Lánzalo en Actions › Publicar versión › Run workflow (o: gh workflow run release.yml).
+# Usa la versión de package.json y su entrada de CHANGELOG.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Programas que usa Arkon
+        run: sudo apt-get update -y && sudo apt-get install -y poppler-utils unzip lsof zip
+      - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
+      - name: Pruebas
+        run: npm test
+      - name: Empaquetar
+        run: npm run package
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          VSIX=$(ls dist/*.vsix)
+          cp "$VSIX" "arkon-$VERSION.vsix"
+          # Notas: la sección de esta versión en CHANGELOG.md
+          awk -v v="## $VERSION" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notas.md
+          printf '\n**Instalar:** descarga `arkon-%s.vsix` y en VS Code ve a Extensiones › ⋯ › Install from VSIX…, o ejecuta `code --install-extension arkon-%s.vsix`.\n' "$VERSION" "$VERSION" >> notas.md
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" "arkon-$VERSION.vsix" --clobber
+          else
+            gh release create "v$VERSION" "arkon-$VERSION.vsix" --title "Arkon $VERSION" --notes-file notas.md --target "$GITHUB_SHA"
+          fi

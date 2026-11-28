@@ -7,6 +7,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
+      - name: Programas que usa Arkon (PDF, Office, puertos)
+        run: sudo apt-get update -y && sudo apt-get install -y poppler-utils unzip lsof
       - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
       - run: npm test

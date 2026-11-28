@@ -1,10 +1,14 @@
 name: Publicar versión
 
 # Empaqueta la extensión y la publica en Releases con el .vsix listo para instalar.
-# Lánzalo en Actions › Publicar versión › Run workflow (o: gh workflow run release.yml).
-# Usa la versión de package.json y su entrada de CHANGELOG.md.
+# Se ejecuta solo cuando cambia package.json (nueva versión) y también a mano:
+# Actions › Publicar versión › Run workflow (o: gh workflow run release.yml).
+# Usa la versión de package.json y su entrada de CHANGELOG.md. Si esa versión ya está publicada, no hace nada.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['package.json', '.github/workflows/release.yml']
 
 permissions:
   contents: write
@@ -14,17 +18,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: ¿Versión ya publicada?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "push" ] && gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "La versión $VERSION ya está publicada; no hay nada que hacer."
+            echo "skip=yes" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.check.outputs.skip != 'yes'
         with:
           node-version: 22
       - name: Programas que usa Arkon
+        if: steps.check.outputs.skip != 'yes'
         run: sudo apt-get update -y && sudo apt-get install -y poppler-utils unzip lsof zip
-      - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
+      - if: steps.check.outputs.skip != 'yes'
+        run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
       - name: Pruebas
+        if: steps.check.outputs.skip != 'yes'
         run: npm test
       - name: Empaquetar
+        if: steps.check.outputs.skip != 'yes'
         run: npm run package
       - name: Publicar en Releases
+        if: steps.check.outputs.skip != 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

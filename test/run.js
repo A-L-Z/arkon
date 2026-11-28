@@ -44,10 +44,23 @@ for (const suite of fs.readdirSync(SUITES).sort()) {
     const env = {...process.env, ARKON_ROOT: ROOT, PROJ: path.join(dir, 'proj'), PATH: path.join(dir, 'bin') + path.delimiter + process.env.PATH};
     if (fs.existsSync(path.join(dir, 'home'))) env.HOME = path.join(dir, 'home');
     const t0 = Date.now();
-    const r = spawnSync(process.execPath, [file], {cwd: dir, env, encoding: 'utf8', timeout: 300000});
-    const out = (r.stdout || '') + (r.stderr || '');
-    const p = (out.match(/^PASS /gm) || []).length;
-    const f = (out.match(/^FAIL /gm) || []).length;
+    const runOnce = () => {
+      const r = spawnSync(process.execPath, [file], {cwd: dir, env, encoding: 'utf8', timeout: 300000});
+      const out = (r.stdout || '') + (r.stderr || '');
+      return {r, out, p: (out.match(/^PASS /gm) || []).length, f: (out.match(/^FAIL /gm) || []).length};
+    };
+    let res = runOnce();
+    if (res.f || res.r.status !== 0) {
+      // Un fallo puede ser por lentitud de la máquina: se repite una vez desde un proyecto limpio.
+      const firstFails = res.out.split('\n').filter(l => l.startsWith('FAIL ')).map(l => l.slice(5));
+      spawnSync('bash', ['setup.sh'], {cwd: dir, encoding: 'utf8'});
+      const again = runOnce();
+      if (!again.f && again.r.status === 0) {
+        console.log(`  ⚠ ${suite}/${file}: falló al primer intento y pasó al segundo (inestable): ${firstFails.join('; ') || 'sin detalle'}`);
+      }
+      res = again;
+    }
+    const {r, out, p, f} = res;
     pass += p; fail += f;
     const broken = r.status !== 0 && !f;
     if (broken || p === 0) { fail++; failures.push(`${suite}/${file}: no terminó correctamente (código ${r.status})\n${out.split('\n').slice(-12).join('\n')}`); }

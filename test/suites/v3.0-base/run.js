@@ -58,7 +58,10 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1};
  // 5) direct + workspace access + undo
  await p.handle({type:'setFlow',value:'direct'});await p.handle({type:'setAccess',value:'network'});
  fs.writeFileSync(path.join(process.env.PROJ,'src/app.js'),'cambiado manualmente\n');
+ fs.rmSync('/tmp/t2_codex_args',{force:true});fs.rmSync('/tmp/t2_codex_env',{force:true});
  await p.handle({type:'task',text:'otra tarea directa'});
+ // En máquinas lentas la tarea puede quedar en cola tras la anterior: esperar a que Codex se ejecute
+ for(let i=0;i<100 && !(fs.existsSync('/tmp/t2_codex_args') && fs.existsSync('/tmp/t2_codex_env'));i++) await new Promise(r=>setTimeout(r,100));
  const x2=fs.readFileSync('/tmp/t2_codex_args','utf8');
  ok(x2.includes('network_access=true') && fs.readFileSync('/tmp/t2_codex_env','utf8').includes('/arkon-npm-cache'),'modo red + caché npm en /tmp');
  await p.handle({type:'task',text:'deshaz'});

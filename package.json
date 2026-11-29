@@ -2,7 +2,7 @@
   "name": "duo-ai-local",
   "displayName": "Arkon",
   "description": "Agente de desarrollo para VS Code: Claude planifica, Codex y Grok implementan, tú revisas cada cambio y lo subes a GitHub. Usa tus propias cuentas; Arkon no guarda ni envía tus claves.",
-  "version": "4.3.0",
+  "version": "4.3.1",
   "publisher": "local-duo",
   "license": "MIT",
   "icon": "images/icon.png",

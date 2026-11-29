@@ -23,7 +23,9 @@ function wav(sec){const n=16000*sec,b=Buffer.alloc(44+n*2);b.write('RIFF',0);b.w
  await wait(1000);
  const L=bar.filter(b=>b.align===1).sort((a,b)=>b.prio-a.prio).map(b=>b.text), R=bar.filter(b=>b.align===2).sort((a,b)=>b.prio-a.prio).map(b=>b.text);
  ok(bar.every(b=>b.shown&&b.command) && L.join(' ')==='$(files) $(search) $(source-control) $(debug-alt) $(extensions)' && R.join(' ')==='$(terminal) $(comment-discussion) $(settings-gear)','barra inferior tipo Zed: paneles a la izquierda; terminal, Arkon y ajustes a la derecha');
- ok(vscode._calls.some(c=>c[0]==='workbench.view.extension.arkon'),'en el editor Arkon, el chat se abre solo al iniciar');
+ const iv=vscode._calls.findIndex(c=>c[0]==='workbench.view.explorer'), ia=vscode._calls.findIndex(c=>c[0]==='workbench.view.extension.arkon');
+ ok(ia>=0,'en el editor Arkon, el chat se abre solo al iniciar');
+ ok(iv>=0 && iv<ia,'con un proyecto abierto, también se muestran sus archivos');
  const snap=of('snapshot').pop();
  ok(snap.nativeVoice===true && snap.inArkonEditor===true,'en el editor Arkon el micrófono graba en el chat');
  vscode.env.appName='Visual Studio Code';p.push();

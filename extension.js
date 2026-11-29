@@ -14,7 +14,12 @@ function activate(context) {
   sub(vscode.window.registerWebviewViewProvider('arkon.chat', provider, {webviewOptions: {retainContextWhenHidden: true}}));
   // En el editor Arkon el chat es el panel principal: se muestra a la derecha al abrir cada ventana.
   if (isArkonEditor()) require('./src/zedbar').createZedBar(context);
-  if (isArkonEditor()) setTimeout(() => { vscode.commands.executeCommand('workbench.view.extension.arkon').then(undefined, () => {}); }, 800);
+  // En el editor Arkon: con un proyecto abierto se muestran sus archivos (a la derecha) y el chat (a la izquierda).
+  if (isArkonEditor()) setTimeout(async () => {
+    const run = c => Promise.resolve(vscode.commands.executeCommand(c)).catch(() => {});
+    if ((vscode.workspace.workspaceFolders || []).length) await run('workbench.view.explorer');
+    await run('workbench.view.extension.arkon');
+  }, 800);
   sub(vscode.workspace.registerTextDocumentContentProvider(BASE_SCHEME, {provideTextDocumentContent: uri => provider.baseContent(uri)}));
   sub(vscode.languages.registerCodeLensProvider({scheme: 'file'}, provider.lens));
   const cmd = (id, fn) => sub(vscode.commands.registerCommand(id, fn));

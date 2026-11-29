@@ -1,5 +1,8 @@
 # Historial de cambios
 
+## 4.3.1
+- En el editor Arkon, al abrir un proyecto se muestran sus archivos junto al chat.
+
 ## 4.3.0
 - Al elegir en el chat un proyecto que no está abierto, Arkon ofrece abrirlo también en el editor: en esta ventana, en una nueva o solo en el chat. En el editor Arkon se abre directamente, así que el chat y el editor siempre coinciden.
 - Si el chat usa un proyecto distinto al abierto, el nombre del proyecto muestra un punto de aviso y el selector ofrece "Abrir en el editor".

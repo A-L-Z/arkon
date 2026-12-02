@@ -77,14 +77,15 @@ class CodexFeature {
       : mode === 'network' ? ['--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=true']
       : ['--sandbox', 'workspace-write'];
     const extra = [];
+    const local = this.codexLocalArgs(); // modo privado: siempre presente
     const model = c.get('codexModel', '');
-    if (model) extra.push('-m', model);
+    if (model && !local.length) extra.push('-m', model);
     const effort = c.get('codexReasoning', 'medium');
     if (effort) extra.push('-c', 'model_reasoning_effort="' + effort + '"');
     return [
-      ['exec', ...access, '--skip-git-repo-check', ...extra, ...(images || []).flatMap(i => ['-i', i.path]), '--output-last-message', lastFile, '-'],
-      ['exec', ...access, '--skip-git-repo-check', ...extra, '-'],
-      ['exec', ...access, '--skip-git-repo-check', '-']
+      ['exec', ...access, '--skip-git-repo-check', ...local, ...extra, ...(images || []).flatMap(i => ['-i', i.path]), '--output-last-message', lastFile, '-'],
+      ['exec', ...access, '--skip-git-repo-check', ...local, ...extra, '-'],
+      ['exec', ...access, '--skip-git-repo-check', ...local, '-']
     ];
   }
 

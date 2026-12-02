@@ -453,6 +453,54 @@
           "default": "",
           "scope": "machine",
           "description": "Ruta de Chrome, Chromium, Edge o Brave para las capturas. Vacío = detectarlo automáticamente."
+        },
+        "duoAI.shareSkills": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enlaza las skills instaladas en Arkon en ~/.claude/skills y ~/.codex/skills para que Claude Code y Codex también las usen fuera de Arkon."
+        },
+        "duoAI.brain": {
+          "type": "string",
+          "enum": [
+            "claude",
+            "ollama",
+            "lmstudio",
+            "openrouter",
+            "gemini",
+            "deepseek"
+          ],
+          "default": "claude",
+          "description": "Quién planea y responde preguntas: Claude (CLI), un modelo local (Ollama, LM Studio) o un proveedor con tu propia clave."
+        },
+        "duoAI.brainModel": {
+          "type": "string",
+          "default": "",
+          "description": "Modelo del proveedor con clave propia (OpenRouter, Gemini o DeepSeek). Vacío = el recomendado."
+        },
+        "duoAI.localProvider": {
+          "type": "string",
+          "enum": [
+            "ollama",
+            "lmstudio"
+          ],
+          "default": "ollama",
+          "description": "Servidor de modelos locales."
+        },
+        "duoAI.localModel": {
+          "type": "string",
+          "default": "",
+          "description": "Modelo local para planear, responder y (en modo privado) programar con Codex --oss."
+        },
+        "duoAI.privateMode": {
+          "type": "boolean",
+          "default": false,
+          "description": "Modo privado: todo se hace con el modelo local. Nada del proyecto sale a internet; Claude y los ayudantes quedan en pausa."
+        },
+        "duoAI.ollamaUrl": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Dirección de Ollama si no es la predeterminada (http://127.0.0.1:11434)."
         }
       }
     },

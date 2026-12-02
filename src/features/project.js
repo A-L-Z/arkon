@@ -18,15 +18,18 @@ class ProjectFeature {
   }
   async skillImport() {
     const kind = await vscode.window.showQuickPick([
+      {label: 'Desde GitHub', description: 'Pega la dirección del repositorio o de la carpeta de la skill', value: 'git'},
       {label: 'Carpeta', description: 'Una carpeta que contiene SKILL.md', value: 'folder'},
       {label: 'Archivo .zip o .skill', value: 'zip'}
     ], {placeHolder: 'Instalar skill desde…'});
     if (!kind) return;
+    if (kind.value === 'git') { await this.skillFromGit(''); return; }
     const picked = await vscode.window.showOpenDialog(kind.value === 'folder'
       ? {canSelectFolders: true, canSelectFiles: false, openLabel: 'Instalar skill'}
       : {canSelectFiles: true, canSelectFolders: false, filters: {'Skill': ['zip', 'skill']}, openLabel: 'Instalar skill'});
     if (!picked?.length) return;
     const s = await skillsLib.importSkill(picked[0].fsPath);
+    if (s && cfg().get('shareSkills', true)) skillsLib.share(s.dir);
     this.skills(true); this.push();
     vscode.window.showInformationMessage('Arkon: skill "' + (s ? s.name : '') + '" instalada para Claude y Codex.');
   }

@@ -62,6 +62,7 @@ class ProcessFeature {
     this.runId++;
     const all = new Set([...this.procs, ...(this.process ? [this.process] : [])]);
     this.process = null; this.procs.clear();
+    if (this.brainAbort) { try { this.brainAbort.abort(); } catch {} }
     for (const child of all) {
       killTree(child, 'SIGTERM');
       setTimeout(() => { if (child.exitCode === null && child.signalCode === null) killTree(child, 'SIGKILL'); }, 2000).unref?.();

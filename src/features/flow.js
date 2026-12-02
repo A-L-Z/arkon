@@ -39,10 +39,18 @@ class FlowFeature {
       else if (['commit', 'github', 'subir'].includes(name)) { await this.gitForm(); return; }
       else if (['run', 'correr', 'ejecutar'].includes(name)) { await this.runServers(); return; }
       else if (['ver', 'mira', 'vista', 'captura', 'see'].includes(name)) { await this.eyesLook(arg); return; }
+      else if (['skill', 'skills'].includes(name)) { if (arg) await this.skillFromGit(arg); else this.showView('skills'); return; }
+      else if (['conector', 'conectores', 'mcp'].includes(name)) { await this.connectorAdd(''); return; }
       else if (['deshacer', 'undo'].includes(name)) text = 'deshaz';
       else if (['nuevo', 'clear', 'limpiar'].includes(name)) { this.messages.pop(); await this.clearHistory(); return; }
       else if (['ayuda', 'help', 'comandos'].includes(name)) { this.add('system', COMMAND_HELP); return; }
+      else {
+        const cc = this.expandCustomCommand(name, arg);
+        if (cc) { this.add('system', 'Comando /' + cc.name + ' (' + cc.source + ')', {kind: 'route'}); text = cc.text; }
+      }
     }
+    const gitSkill = /^(instala|instalar|agrega|agregar|añade|añadir|install)\b.{0,30}\bskills?\b.*?(https:\/\/\S+)/i.exec(text.trim());
+    if (gitSkill && text.length < 300) { await this.skillFromGit(gitSkill[2]); return; }
     const intent = attached.length ? '' : this.localIntent(text);
     if (intent === 'git') { await this.gitForm(); return; }
     if (intent === 'run') { await this.runServers(); return; }
@@ -188,10 +196,11 @@ class FlowFeature {
   /** Responde una pregunta en el chat. Codex en modo solo lectura (no puede crear ni cambiar archivos) o Claude con el contexto local. */
   async answer(job) {
     const token = ++this.runId;
-    const who = cfg().get('questionAgent', 'codex');
-    this.add('system', 'Pregunta → ' + (who === 'claude' ? 'Claude' : 'Codex') + ' responde en el chat (sin modificar archivos)', {kind: 'route'});
+    const who = this.brain !== 'claude' && cfg().get('questionAgent', 'codex') === 'claude' ? 'claude' : (this.privateMode ? 'claude' : cfg().get('questionAgent', 'codex'));
+    const brainName = this.brain === 'claude' ? 'Claude' : this.brainModel(this.brain) || this.brain;
+    this.add('system', 'Pregunta → ' + (who === 'claude' ? brainName : 'Codex') + ' responde en el chat (sin modificar archivos)', {kind: 'route'});
     this.state = 'running'; this.startedAt = Date.now(); this.progress = who === 'claude' ? 'Preparando contexto…' : 'Codex está leyendo el proyecto…'; this.push();
-    let text = '', error = null, agentName = who === 'claude' ? 'Claude' : 'Codex', extra = {};
+    let text = '', error = null, agentName = who === 'claude' ? brainName : 'Codex', extra = {};
     try {
       if (who === 'claude') {
         const {prompt} = this.buildPlanPrompt(job.task, job.task, job.mentionsText, job.readFiles || job.images);
@@ -200,6 +209,7 @@ class FlowFeature {
         if (token !== this.runId) return;
         text = res.text; this.addUsage(res.tokens, res.cost);
         if (res.tokens) extra.usage = {label: compactNumber(res.tokens) + ' tokens · haiku'};
+        else if (res.provider) extra.usage = {label: res.provider};
       } else {
         const c = cfg();
         const lastFile = path.join(os.tmpdir(), 'arkon-' + crypto.randomBytes(6).toString('hex') + '.md');
@@ -214,12 +224,13 @@ class FlowFeature {
           'PREGUNTA:\n' + job.task
         ].filter(Boolean).join('\n\n')).text;
         const extraArgs = [];
-        const model = c.get('codexModel', ''); if (model) extraArgs.push('-m', model);
+        const local = this.codexLocalArgs();
+        const model = c.get('codexModel', ''); if (model && !local.length) extraArgs.push('-m', model);
         const effort = c.get('codexReasoning', 'medium'); if (effort) extraArgs.push('-c', 'model_reasoning_effort="' + effort + '"');
         const imgs = (job.images || []).flatMap(i => ['-i', i.path]);
         const variants = [
-          ['exec', '--sandbox', 'read-only', '--skip-git-repo-check', ...extraArgs, ...imgs, '--output-last-message', lastFile, '-'],
-          ['exec', '--sandbox', 'read-only', '--skip-git-repo-check', ...imgs, '-']
+          ['exec', '--sandbox', 'read-only', '--skip-git-repo-check', ...local, ...extraArgs, ...imgs, '--output-last-message', lastFile, '-'],
+          ['exec', '--sandbox', 'read-only', '--skip-git-repo-check', ...local, ...imgs, '-']
         ];
         try {
           for (let i = 0; i < variants.length; i++) {
@@ -247,6 +258,7 @@ class FlowFeature {
 
   /** Agente elegido en Ajustes para un rol; si no está instalado, Codex. */
   agentFor(setting) {
+    if (this.privateMode) return 'codex';
     let id = cfg().get(setting, setting === 'smallTaskAgent' ? 'auto' : 'codex');
     // Automático: Grok si está instalado (y no está marcado sin sesión o sin cuota); si no, Codex
     if (id === 'auto') id = (this.agentStatus || {}).grok === true ? 'grok' : 'codex';
@@ -344,6 +356,7 @@ class FlowFeature {
    * Si la versión instalada no reconoce alguna opción, se reintenta sin ella.
    */
   async callClaude(prompt, modelOverride, opts = {}) {
+    if (this.brain !== 'claude') return this.brainCall(prompt, opts);
     const c = cfg();
     const model = modelOverride || c.get('claudeModel', 'sonnet');
     // Con imágenes, Claude necesita la herramienta Read para verlas (solo eso)

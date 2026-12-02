@@ -265,6 +265,8 @@
     {value: '/commit', label: '/commit', detail: 'Commit y subir a GitHub'},
     {value: '/run', label: '/run', detail: 'Arranca el proyecto'},
     {value: '/ver', label: '/ver', detail: 'Capturas de cómo se ve y errores del navegador'},
+    {value: '/skill ', label: '/skill', detail: 'Instala una skill desde GitHub'},
+    {value: '/conector', label: '/conector', detail: 'Conector MCP para Claude Code y Codex'},
     {value: '/deshacer', label: '/deshacer', detail: 'Deshace los últimos cambios'},
     {value: '/nuevo', label: '/nuevo', detail: 'Nueva conversación'},
     {value: '/ayuda', label: '/ayuda', detail: 'Lista de comandos'}
@@ -275,7 +277,8 @@
     const cm = /^\/([a-záéíóúñ]*)$/i.exec(before);
     if (cm) {
       cmdMode = true; mStart = 0;
-      mItems = COMMANDS.filter(c => c.label.slice(1).startsWith(cm[1].toLowerCase())); mIndex = 0; paintMentions();
+      const custom = (snap.commands || []).map(c => ({value: '/' + c.name + ' ', label: '/' + c.name, detail: (c.description || '') + ' · ' + c.source}));
+      mItems = [...COMMANDS, ...custom].filter(c => c.label.slice(1).startsWith(cm[1].toLowerCase())).slice(0, 40); mIndex = 0; paintMentions();
       return;
     }
     cmdMode = false;
@@ -298,6 +301,7 @@
   });
   $('send').addEventListener('click', () => { if (isBusy() && !input.value.trim()) post('stop'); else submit(); });
   $('mic').addEventListener('click', () => micClick());
+  $('privchip').addEventListener('click', () => post('view', {view: 'skills'}));
   $('pickfiles').addEventListener('click', () => post('pickFiles'));
   // Dictado en vivo: lo que dices aparece en el cuadro de texto
   let dictBase = null;
@@ -923,6 +927,80 @@
     use.append(rowB);
     p.append(use);
 
+    // Modelos: local, claves propias y modo privado
+    const md = d.models;
+    if (md) {
+      const ms = section('Modelos', 'Quién planea y responde');
+      const rp = el('div', 'prow'); const tp = el('div', 'ptext');
+      tp.append(el('div', 'ptitle', 'Modo privado'), el('div', 'muted', 'Todo con un modelo en tu computadora: planear, responder y programar (Codex en modo local). Nada del proyecto sale a internet.'));
+      rp.append(tp, toggle(md.privateMode, () => post('setPrivate', {value: !md.privateMode}), 'Modo privado'));
+      ms.append(rp);
+      // Cerebro
+      const rb = el('div', 'prow'); const tb = el('div', 'ptext');
+      tb.append(el('div', 'ptitle', 'Planear y responder con'), el('div', 'muted', md.privateMode ? 'En modo privado se usa el modelo local.' : 'Claude usa tu suscripción. Los demás usan tu modelo local o tu propia clave de API.'));
+      const lb = el('label', 'picker boxed'); const sbr = el('select');
+      [['claude', 'Claude'], ...md.providers.map(p => [p.id, p.label + (p.local ? ' (local)' : '')])].forEach(([v, l]) => { const o = el('option', null, l); o.value = v; sbr.append(o); });
+      sbr.value = md.brain; sbr.disabled = md.privateMode;
+      sbr.addEventListener('change', () => post('setBrain', {value: sbr.value}));
+      lb.append(sbr, icon('chevron')); rb.append(tb, lb); ms.append(rb);
+      const prov = md.providers.find(p => p.id === md.brain);
+      if (prov && prov.key && !md.privateMode) {
+        const rk = el('div', 'prow'); const tk = el('div', 'ptext');
+        tk.append(el('div', 'ptitle', 'Clave de ' + prov.label), el('div', 'muted', md.keys[prov.id] ? 'Guardada y cifrada en tu computadora. Arkon solo la envía a ' + prov.label + '.' : 'Sin clave. Se guarda cifrada en el almacén seguro del editor.'));
+        const kb = el('div', 'rowbtns');
+        kb.append(button(md.keys[prov.id] ? 'Cambiar' : 'Guardar clave', 'btn' + (md.keys[prov.id] ? ' ghost' : ' primary'), () => post('saveKey', {provider: prov.id})));
+        if (md.keys[prov.id]) kb.append(button('Borrar', 'btn ghost', () => post('deleteKey', {provider: prov.id})));
+        rk.append(tk, kb); ms.append(rk);
+        const rm = el('div', 'prow'); const tm = el('div', 'ptext');
+        tm.append(el('div', 'ptitle', 'Modelo'), el('div', 'muted', 'Vacío = ' + prov.defaultModel));
+        const inp = el('input', 'textin'); inp.value = md.brainModel || ''; inp.placeholder = prov.defaultModel; inp.spellcheck = false;
+        inp.addEventListener('change', () => post('setBrainModel', {value: inp.value}));
+        rm.append(tm, inp); ms.append(rm);
+      }
+      // Local
+      const L = md.local || {};
+      const lp = L[md.localProvider] || {running: false, models: []};
+      const otherName = md.localProvider === 'ollama' ? 'lmstudio' : 'ollama';
+      const st = el('div', 'setuplist');
+      for (const [id, label] of [['ollama', 'Ollama'], ['lmstudio', 'LM Studio']]) {
+        const info = L[id] || {running: false, models: []};
+        const row = el('div', 'setuprow ' + (info.running ? 'ok' : 'skip'));
+        const txt = el('div', 'setuptext');
+        txt.append(el('div', 'setuplabel', label), el('div', 'setupdetail', info.running ? info.models.length + (info.models.length === 1 ? ' modelo' : ' modelos') + (info.models.length ? ': ' + info.models.slice(0, 4).map(m => m.name).join(', ') + (info.models.length > 4 ? '…' : '') : '') : (L.ollama || L.lmstudio ? 'No está abierto' : 'Buscando…')));
+        row.append(icon(info.running ? 'check' : 'dot', 'st'), txt);
+        const acts = el('div', 'rowbtns');
+        if (id === 'ollama' && !info.running && L.ollama) acts.append(button('Instalar', 'btn ghost', () => post('installOllama')));
+        row.append(acts);
+        st.append(row);
+      }
+      ms.append(st);
+      const models = [...(L.ollama && L.ollama.running ? L.ollama.models.map(m => ({...m, prov: 'ollama'})) : []), ...(L.lmstudio && L.lmstudio.running ? L.lmstudio.models.map(m => ({...m, prov: 'lmstudio'})) : [])];
+      if (models.length) {
+        const rl = el('div', 'prow'); const tl2 = el('div', 'ptext');
+        tl2.append(el('div', 'ptitle', 'Modelo local'), el('div', 'muted', 'Para el modo privado, para planear con IA local y para el autocompletado.'));
+        const ll = el('label', 'picker boxed'); const sl = el('select');
+        if (!md.localModel) { const o = el('option', null, 'Elegir…'); o.value = ''; sl.append(o); }
+        models.forEach(m => { const o = el('option', null, m.name + (m.size ? ' · ' + (m.size / 1e9).toFixed(1) + ' GB' : '') + (m.prov === 'lmstudio' ? ' (LM Studio)' : '')); o.value = m.name; o.dataset.prov = m.prov; sl.append(o); });
+        sl.value = md.localModel || '';
+        sl.addEventListener('change', () => { const o = sl.selectedOptions[0]; if (o && o.dataset.prov && o.dataset.prov !== md.localProvider) post('setBrain', {value: md.brain === 'claude' || !md.providers.find(p => p.id === md.brain && p.local) ? md.brain : o.dataset.prov}); post('setLocalModel', {value: sl.value}); });
+        ll.append(sl, icon('chevron')); rl.append(tl2, ll); ms.append(rl);
+      }
+      if (md.pull) {
+        const pw = el('div', 'pullbox');
+        pw.append(el('div', 'ptitle', 'Descargando ' + md.pull.name + (md.pull.pct ? ' · ' + md.pull.pct + ' %' : '')), el('div', 'muted', md.pull.status || ''));
+        const bar = el('div', 'meter'); const fill = el('div', 'meter-fill'); fill.style.width = (md.pull.pct || 0) + '%'; bar.append(fill);
+        pw.append(bar, button('Cancelar', 'btn ghost', () => post('modelPullCancel')));
+        ms.append(pw);
+      }
+      const mt = el('div', 'ptools');
+      const dl = button('Descargar modelo…', 'btn', () => post('modelPull'), 'Modelos recomendados para programar, con su tamaño');
+      dl.disabled = !(L.ollama && L.ollama.running) || !!md.pull;
+      mt.append(dl, button('Detectar de nuevo', 'btn ghost', () => post('modelsRefresh')));
+      ms.append(mt);
+      ms.append(el('div', 'muted small', 'Con un proveedor de clave propia, el código del proyecto que Arkon elige como contexto se envía a ese proveedor. Con modelos locales no sale de tu computadora.'));
+      p.append(ms);
+    }
+
     // Claude
     const cl = section('Claude', 'Planificación');
     const row1 = el('div', 'prow');
@@ -1019,8 +1097,12 @@
     // Skills
     const sk = section('Skills', 'Compartidas por Claude y Codex');
     const tools = el('div', 'ptools');
-    tools.append(button('Instalar…', 'btn', () => post('skillImport')), button('Nueva', 'btn ghost', () => post('skillCreate')), button('Actualizar', 'btn ghost', () => post('skillsRefresh')));
+    tools.append(button('Desde GitHub…', 'btn', () => post('skillFromGit')), button('Instalar…', 'btn ghost', () => post('skillImport')), button('Nueva', 'btn ghost', () => post('skillCreate')), button('Actualizar', 'btn ghost', () => post('connectRefresh')));
     sk.append(tools);
+    const rs = el('div', 'prow'); const ts = el('div', 'ptext');
+    ts.append(el('div', 'ptitle', 'Usarlas también fuera de Arkon'), el('div', 'muted', 'Enlaza tus skills de Arkon en las carpetas de Claude Code y Codex, para que las usen aunque los abras en la terminal.'));
+    rs.append(ts, toggle(d.shareSkills !== false, () => post('setShareSkills', {value: d.shareSkills === false}), 'Compartir skills'));
+    sk.append(rs);
     const list = el('div', 'skilllist');
     if (!d.skills || !d.skills.length) list.append(el('div', 'muted pad', 'No hay skills instaladas. Instala una carpeta con SKILL.md o un archivo .zip/.skill.'));
     for (const s2 of (d.skills || [])) {
@@ -1038,8 +1120,57 @@
       list.append(row);
     }
     sk.append(list);
-    sk.append(el('div', 'muted small', 'A Claude solo se le envían el nombre y la descripción de las skills activas. Codex lee el SKILL.md completo únicamente de las que el plan indique.'));
+    sk.append(el('div', 'muted small', 'A Claude solo se le envían el nombre y la descripción de las skills activas. Codex y Grok leen el SKILL.md completo únicamente de las que necesiten.'));
     p.append(sk);
+
+    // Conectores (MCP)
+    const cn = section('Conectores', 'Se configuran una vez para Claude Code y Codex');
+    const ct = el('div', 'ptools');
+    ct.append(button('Agregar conector…', 'btn', () => post('connectorAdd')));
+    cn.append(ct);
+    const clist = el('div', 'setuplist');
+    const conns = d.connectors || [];
+    if (!conns.length) clist.append(el('div', 'muted pad', 'Sin conectores. Agrega Playwright, Context7, GitHub u otro servidor MCP y quedará listo en ambas IAs.'));
+    for (const c of conns) {
+      const both = c.claude && c.codex;
+      const row = el('div', 'setuprow ' + (both ? 'ok' : 'warn'));
+      const txt = el('div', 'setuptext');
+      const where = [c.claude ? 'Claude Code' + (c.claudeScope === 'project' ? ' (proyecto)' : '') : '', c.codex ? 'Codex' : ''].filter(Boolean).join(' · ') || 'Sin configurar';
+      txt.append(el('div', 'setuplabel', c.name), el('div', 'setupdetail', where + ' — ' + c.summary));
+      row.append(icon(both ? 'check' : 'dot', 'st'), txt);
+      const acts = el('div', 'rowbtns');
+      if (!both) acts.append(button(c.claude ? 'Llevar a Codex' : 'Llevar a Claude', 'btn', () => post('connectorShare', {name: c.name})));
+      if (c.arkon) acts.append(button('Quitar', 'btn ghost', () => post('connectorRemove', {name: c.name})));
+      row.append(acts);
+      clist.append(row);
+    }
+    cn.append(clist);
+    cn.append(el('div', 'muted small', 'Los tokens de los conectores se guardan solo en tu computadora, en la configuración de cada herramienta. Arkon nunca los envía a las IAs.'));
+    p.append(cn);
+
+    // Plugins de Claude Code
+    const plugs = d.plugins || [];
+    if (plugs.length) {
+      const pg = section('Plugins de Claude Code', 'Lo que se puede usar con Codex y Grok');
+      const plist = el('div', 'setuplist');
+      for (const pl of plugs) {
+        const row = el('div', 'setuprow ok');
+        const txt = el('div', 'setuptext');
+        const parts = [];
+        if (pl.skills) parts.push(pl.skills + (pl.skills === 1 ? ' skill' : ' skills'));
+        if (pl.commands) parts.push(pl.commands + (pl.commands === 1 ? ' comando' : ' comandos'));
+        if (pl.mcp.length) parts.push('conector ' + pl.mcp.join(', '));
+        const extra = pl.unsupported.length ? ' · Solo en Claude Code: ' + pl.unsupported.join(', ') : '';
+        txt.append(el('div', 'setuplabel', pl.name + (pl.version ? ' ' + pl.version : '')), el('div', 'setupdetail', (parts.join(' · ') || 'Sin partes compatibles') + extra));
+        row.append(icon(pl.unsupported.length ? 'dot' : 'check', 'st'), txt);
+        const acts = el('div', 'rowbtns');
+        for (const name of pl.mcp) if (!(d.connectors || []).some(c => c.name === name && c.codex)) acts.append(button('Conector a Codex', 'btn ghost', () => post('connectorShare', {name})));
+        row.append(acts);
+        plist.append(row);
+      }
+      pg.append(plist, el('div', 'muted small', 'Las skills y los comandos de tus plugins ya aparecen en Arkon para las tres IAs. Los hooks y subagentes son propios de Claude Code y no se pueden traducir.'));
+      p.append(pg);
+    }
 
     // Proyecto
     const pr = section('Proyecto', d.project || '');
@@ -1048,6 +1179,15 @@
     kv2.append(el('span', 'k', 'Memoria'), el('span', 'v', d.memorySize ? (d.memorySize / 1000).toFixed(1) + 'k caracteres' : 'vacía'));
     kv2.append(el('span', 'k', 'Git'), el('span', 'v', d.git && d.git.isRepo ? (d.git.branch || '') + (d.git.dirty ? ' · ' + d.git.dirty + ' cambios' : ' · limpio') : 'no es repositorio'));
     pr.append(kv2);
+    const ins = d.instructions;
+    if (ins) {
+      const ri = el('div', 'prow'); const ti = el('div', 'ptext');
+      const state = ins.unified ? 'Unificadas: Claude, Codex y Grok leen AGENTS.md.' : ins.agents && !ins.claude ? 'Hay AGENTS.md, pero Claude Code no lo lee.' : ins.claude && !ins.agents ? 'Hay CLAUDE.md, pero Codex y Grok no lo leen.' : ins.agents ? 'AGENTS.md y CLAUDE.md son distintos.' : 'Sin instrucciones del proyecto.';
+      ti.append(el('div', 'ptitle', 'Instrucciones para las IAs'), el('div', 'muted', state));
+      ri.append(ti);
+      if (!ins.unified) ri.append(button(ins.agents || ins.claude ? 'Unificar' : 'Crear', 'btn', () => post('instructionsUnify')));
+      pr.append(ri);
+    }
     const pt = el('div', 'ptools');
     pt.append(button('Editar memoria', 'btn', () => post('openMemory'), 'Notas que Claude y Codex reciben siempre'),
       button('Regenerar contexto', 'btn ghost', () => post('refresh')),
@@ -1124,6 +1264,8 @@
     $('thread').classList.toggle('hidden', view !== 'chat');
     $('panel').classList.toggle('hidden', view !== 'skills');
     $('composer').classList.toggle('hidden', view !== 'chat');
+    const pc = $('privchip');
+    if (pc) { pc.classList.toggle('hidden', !d.privateMode); }
     updateComposer();
     updateActivity();
     renderServers();

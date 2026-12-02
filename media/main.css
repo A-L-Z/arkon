@@ -389,3 +389,10 @@ a.btn { text-decoration: none; display: inline-block; }
 .vista-fix { padding: 6px 10px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); white-space: pre-wrap; }
 .vista-issue .vlabel { font-family: inherit; font-size: 12px; line-height: 1.45; }
 .vista-issue { padding-top: 4px; padding-bottom: 4px; }
+
+/* Modelos */
+.privchip { align-self: center; margin-right: 4px; padding: 1px 8px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; }
+.privchip:hover { color: var(--fg, inherit); }
+.textin { min-width: 0; width: 170px; padding: 3px 6px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border, var(--border)); border-radius: 4px; font: inherit; font-size: 12px; }
+.pullbox { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; margin: 6px 0; border: 1px solid var(--border); border-radius: 6px; }
+.pullbox .btn { align-self: flex-start; }

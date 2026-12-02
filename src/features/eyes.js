@@ -61,7 +61,7 @@ class EyesFeature {
       return '';
     }
     if (!eyesLib.pickTarget(this.project, this.servers)) return '';
-    const retries = Math.max(0, Math.min(3, cfg().get('visualRetries', 1)));
+    const retries = this.privateMode ? 0 : Math.max(0, Math.min(3, cfg().get('visualRetries', 1)));
     const refs = (job.images || []).filter(i => i && i.path && fs.existsSync(i.path));
     let fixResult = '';
     for (let round = 0; ; round++) {

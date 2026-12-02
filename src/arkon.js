@@ -129,7 +129,7 @@ class Arkon {
   skills(force) {
     if (!this.skillsCache || force) {
       const disabled = new Set(this.context.globalState.get('arkon.skillsDisabled', []));
-      this.skillsCache = skillsLib.discover(this.project).map(s => ({...s, enabled: !disabled.has(s.id)}));
+      this.skillsCache = skillsLib.discover(this.project, this.plugins()).map(s => ({...s, enabled: !disabled.has(s.id)}));
     }
     return this.skillsCache;
   }
@@ -178,6 +178,8 @@ class Arkon {
       agents: agentsLib.list(cfg()).map(a => ({id: a.id, name: a.name, main: !!a.main, installed: a.main || (this.agentStatus || {})[a.id] === true})),
       agentRows: this.agentRows(), orchestrate: cfg().get('splitTasks', true),
       queue: this.queue.map(q => ({id: q.id, text: q.text.slice(0, 140), files: q.attachments.length})), queuePaused: this.queuePaused,
+      privateMode: this.privateMode, brainLabel: this.brain === 'claude' ? '' : (this.brain + ' · ' + this.brainModel(this.brain)),
+      ...(this.activeView === 'skills' ? {...this.connectSnapshot(), models: this.modelsSnapshot()} : {commands: this.customCommands().map(c => ({name: c.name, description: c.description, source: c.source}))}),
       smallAgent: cfg().get('smallTaskAgent', 'auto'), smallResolved: this.agentFor('smallTaskAgent'), planAgent: cfg().get('planExecutor', 'codex'), questionAgent: cfg().get('questionAgent', 'codex')
     });
   }
@@ -267,13 +269,30 @@ class Arkon {
         case 'selectProject': await this.selectProject(); break;
         case 'diagnose': await this.diagnose(); break;
         case 'testConnection': await this.testConnection(); break;
-        case 'view': this.activeView = m.view === 'skills' ? 'skills' : 'chat'; if (this.activeView === 'skills') { this.skills(true); this.refreshGit(); this.detectAgents(); } this.push(); break;
+        case 'view': this.activeView = m.view === 'skills' ? 'skills' : 'chat'; if (this.activeView === 'skills') { this.skills(true); this.refreshGit(); this.detectAgents(); this.modelsRefresh().catch(() => {}); } this.push(); break;
         case 'setFlow': if (['team', 'smart', 'auto', 'approve', 'direct'].includes(m.value)) await cfg().update('flowMode', m.value, vscode.ConfigurationTarget.Global); this.push(); break;
         case 'setAccess': await this.setAccess(m.value); break;
         case 'setReadFiles': await cfg().update('claudeReadFiles', !!m.value, vscode.ConfigurationTarget.Global); this.push(); break;
         case 'setModel': await cfg().update('claudeModel', String(m.value || ''), vscode.ConfigurationTarget.Global); this.push(); break;
         case 'openDiff': await this.openDiff(m.msgId, m.path); break;
         case 'openFile': await this.openFile(m.path); break;
+        case 'skillFromGit': await this.skillFromGit(String(m.url || '')); break;
+        case 'setShareSkills': await this.setShareSkills(!!m.value); break;
+        case 'connectorAdd': await this.connectorAdd(String(m.id || '')); break;
+        case 'connectorRemove': await this.connectorRemove(String(m.name || '')); break;
+        case 'connectorShare': await this.connectorShare(String(m.name || '')); break;
+        case 'instructionsUnify': await this.instructionsUnify(); break;
+        case 'connectRefresh': this.connectRefresh(); break;
+        case 'setBrain': await this.setBrain(String(m.value || 'claude')); break;
+        case 'setBrainModel': await this.setBrainModel(m.value); break;
+        case 'setLocalModel': await this.setLocalModel(String(m.value || '')); break;
+        case 'setPrivate': await this.setPrivate(!!m.value); break;
+        case 'saveKey': await this.saveKey(String(m.provider || '')); break;
+        case 'deleteKey': await this.deleteKey(String(m.provider || '')); break;
+        case 'modelPull': await this.modelPull(String(m.name || '')); break;
+        case 'modelPullCancel': this.modelPullCancel(); break;
+        case 'modelsRefresh': await this.modelsRefresh(); break;
+        case 'installOllama': await this.installOllama(); break;
         case 'eyesOpen': await this.eyesOpen(m.path); break;
         case 'eyesFix': await this.eyesFix(String(m.msgId || '')); break;
         case 'eyesLook': await this.eyesLook(''); break;
@@ -381,7 +400,7 @@ class Arkon {
 
 }
 
-const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes'];
+const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models'];
 for (const name of FEATURES) {
   const Feature = require('./features/' + name);
   for (const [key, d] of Object.entries(Object.getOwnPropertyDescriptors(Feature.prototype))) {

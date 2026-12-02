@@ -45,6 +45,11 @@ function activate(context) {
   cmd('arkon.runServers', () => provider.runServers());
   cmd('arkon.runSetup', () => { provider.activeView = 'skills'; provider.runSetup(true); });
   cmd('arkon.stopServers', () => provider.stopServers());
+  // Autocompletado con Tab (modelo local) y edición en línea
+  const editorFx = require('./src/editor');
+  try { editorFx.createAutocomplete(context); } catch {}
+  cmd('arkon.inlineEdit', () => editorFx.inlineEdit(provider));
+  cmd('arkon.reviewPR', () => provider.reviewPR(''));
   sub(vscode.languages.registerCodeActionsProvider({scheme: 'file'}, {
     provideCodeActions: (doc, range, context) => (context.diagnostics || [])
       .filter(d => d.severity === vscode.DiagnosticSeverity.Error).slice(0, 1)

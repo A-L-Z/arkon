@@ -396,3 +396,4 @@ a.btn { text-decoration: none; display: inline-block; }
 .textin { min-width: 0; width: 170px; padding: 3px 6px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border, var(--border)); border-radius: 4px; font: inherit; font-size: 12px; }
 .pullbox { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; margin: 6px 0; border: 1px solid var(--border); border-radius: 6px; }
 .pullbox .btn { align-self: flex-start; }
+.vista-shot.tableta { flex: 1.4 1 0; max-width: 170px; }

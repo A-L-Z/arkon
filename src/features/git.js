@@ -149,6 +149,38 @@ class GitFeature {
     }
   }
 
+
+  /** /pr [número]: revisión de código del PR (con gh) o de la rama actual contra la principal. */
+  async reviewPR(arg, fromChat) {
+    if (!this.project) { this.notice('Selecciona un proyecto primero.'); return; }
+    if (this.state !== 'idle') { this.notice('Espera a que termine la tarea en curso.'); return; }
+    const num = /^#?(\d{1,7})$/.exec(String(arg || '').trim());
+    let diff = '', label = '';
+    try {
+      if (num) {
+        const r = await runProcess('gh', ['pr', 'diff', num[1], '--color=never'], {cwd: this.project, timeout: 60000});
+        if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().slice(-300) || 'gh no respondió');
+        diff = r.stdout; label = 'el pull request #' + num[1];
+      } else {
+        const g = await gitLib.info(this.project);
+        if (!g.isRepo) { this.notice('Este proyecto no es un repositorio de Git.'); return; }
+        const base = g.defaultBranch || 'main';
+        const mb = await runProcess('git', ['merge-base', 'HEAD', base], {cwd: this.project, timeout: 20000});
+        const from = mb.code === 0 ? mb.stdout.trim() : 'HEAD';
+        const r = await runProcess('git', ['diff', '--no-color', '--no-ext-diff', from], {cwd: this.project, timeout: 60000, maxBuffer: 20000000});
+        diff = r.stdout; label = g.branch && g.branch !== base ? 'la rama ' + g.branch + ' contra ' + base : 'los cambios sin commit';
+      }
+    } catch (e) { this.notice('No se pudo obtener el diff' + (num ? ' (¿instalaste gh y tienes sesión? gh auth login)' : '') + ': ' + String(e.message || e).slice(0, 200)); return; }
+    // Nunca se envían archivos de claves
+    const blocks = diff.split(/^(?=diff --git )/m).filter(b => b.trim() && !mentionsLib.isSecretFile((/^diff --git a\/(\S+)/.exec(b) || [])[1] || ''));
+    diff = blocks.join('');
+    if (!diff.trim()) { this.notice('No hay cambios que revisar en ' + label + '.'); return; }
+    const max = 60000;
+    const cut = diff.length > max;
+    if (!fromChat) this.add('user', '/pr ' + (arg || '').trim());
+    await this.answer({task: 'Revisa ' + label + ' como un revisor de código senior. Ordena los hallazgos por gravedad (errores, seguridad, rendimiento, legibilidad), cita archivo y línea, y propone la corrección concreta. Si todo está bien, dilo en una línea.' + (cut ? ' (El diff se recortó por tamaño.)' : ''),
+      mentionsText: 'DIFF DE ' + label.toUpperCase() + ':\n```diff\n' + redact(diff.slice(0, max)).text + '\n```', images: []});
+  }
 }
 
 module.exports = GitFeature;

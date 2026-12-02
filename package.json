@@ -2,7 +2,7 @@
   "name": "duo-ai-local",
   "displayName": "Arkon",
   "description": "Agente de desarrollo para VS Code: Claude planifica, Codex y Grok implementan, tú revisas cada cambio y lo subes a GitHub. Usa tus propias cuentas; Arkon no guarda ni envía tus claves.",
-  "version": "4.4.0",
+  "version": "4.5.0",
   "publisher": "local-duo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -174,6 +174,21 @@
       {
         "command": "arkon.hunkRevert",
         "title": "Deshacer bloque",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.inlineEdit",
+        "title": "Editar con IA en línea",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.toggleAutocomplete",
+        "title": "Encender o apagar el autocompletado",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.reviewPR",
+        "title": "Revisar cambios de la rama o un PR",
         "category": "Arkon"
       }
     ],
@@ -501,6 +516,41 @@
           "default": "",
           "scope": "machine",
           "description": "Dirección de Ollama si no es la predeterminada (http://127.0.0.1:11434)."
+        },
+        "duoAI.autocomplete": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "off"
+          ],
+          "enumDescriptions": [
+            "Con un modelo local de Ollama, si hay uno disponible",
+            "Apagado"
+          ],
+          "default": "auto",
+          "description": "Autocompletado con Tab usando un modelo local (gratis y privado)."
+        },
+        "duoAI.autocompleteModel": {
+          "type": "string",
+          "default": "",
+          "description": "Modelo de Ollama para autocompletar. Vacío = el modelo \"coder\" más pequeño instalado (recomendado: qwen2.5-coder:1.5b)."
+        },
+        "duoAI.autocompleteDelay": {
+          "type": "number",
+          "default": 300,
+          "minimum": 100,
+          "maximum": 2000,
+          "description": "Milisegundos de pausa al escribir antes de pedir una sugerencia."
+        },
+        "duoAI.inlineEditModel": {
+          "type": "string",
+          "enum": [
+            "haiku",
+            "sonnet",
+            "opus"
+          ],
+          "default": "haiku",
+          "description": "Modelo de Claude para la edición en línea (Ctrl+Alt+K)."
         }
       }
     },
@@ -547,6 +597,11 @@
           "command": "arkon.askSelection",
           "when": "editorHasSelection",
           "group": "arkon@1"
+        },
+        {
+          "command": "arkon.inlineEdit",
+          "when": "editorTextFocus && !editorReadonly",
+          "group": "1_modification@9"
         }
       ],
       "explorer/context": [
@@ -594,6 +649,12 @@
         "command": "arkon.dictationCancel",
         "key": "escape",
         "when": "arkon.dictating && editorTextFocus && resourceFilename == 'arkon-dictado.md' && !suggestWidgetVisible"
+      },
+      {
+        "command": "arkon.inlineEdit",
+        "key": "ctrl+alt+k",
+        "mac": "cmd+alt+k",
+        "when": "editorTextFocus && !editorReadonly"
       }
     ]
   }

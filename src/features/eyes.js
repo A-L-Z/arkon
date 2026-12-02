@@ -66,7 +66,7 @@ class EyesFeature {
     let fixResult = '';
     for (let round = 0; ; round++) {
       if (token !== this.runId) return fixResult;
-      this.progress = round === 0 ? 'Revisando cómo se ve (escritorio y móvil)…' : 'Revisando la corrección visual…';
+      this.progress = round === 0 ? 'Revisando cómo se ve (escritorio, tableta y móvil)…' : 'Revisando la corrección visual…';
       this.post({type: 'progress', text: this.progress});
       let shot;
       try { shot = await this.eyesCapture(round === 0 ? 'después' : 'corrección ' + round); }

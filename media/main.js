@@ -265,6 +265,7 @@
     {value: '/commit', label: '/commit', detail: 'Commit y subir a GitHub'},
     {value: '/run', label: '/run', detail: 'Arranca el proyecto'},
     {value: '/ver', label: '/ver', detail: 'Capturas de cómo se ve y errores del navegador'},
+    {value: '/pr', label: '/pr', detail: 'Revisión de código de la rama o de un PR'},
     {value: '/skill ', label: '/skill', detail: 'Instala una skill desde GitHub'},
     {value: '/conector', label: '/conector', detail: 'Conector MCP para Claude Code y Codex'},
     {value: '/deshacer', label: '/deshacer', detail: 'Deshace los últimos cambios'},
@@ -697,7 +698,7 @@
   }
 
   // ---------- ojos: capturas del proyecto ----------
-  const VIEW_NAMES = {escritorio: 'Escritorio', movil: 'Móvil'};
+  const VIEW_NAMES = {escritorio: 'Escritorio', tableta: 'Tableta', movil: 'Móvil'};
   function vistaCard(m) {
     const problems = (m.issues || []).length;
     const c = el('div', 'card vista' + (problems ? ' fail' : ' ok'));
@@ -1095,7 +1096,7 @@
     p.append(ag);
 
     // Skills
-    const sk = section('Skills', 'Compartidas por Claude y Codex');
+    const sk = section('Skills', 'Para Claude, Codex y Grok');
     const tools = el('div', 'ptools');
     tools.append(button('Desde GitHub…', 'btn', () => post('skillFromGit')), button('Instalar…', 'btn ghost', () => post('skillImport')), button('Nueva', 'btn ghost', () => post('skillCreate')), button('Actualizar', 'btn ghost', () => post('connectRefresh')));
     sk.append(tools);

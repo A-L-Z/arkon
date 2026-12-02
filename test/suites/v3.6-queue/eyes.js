@@ -26,7 +26,7 @@ const R=f=>{try{return fs.readFileSync(f,'utf8')}catch{return ''}};
  const msgs=snap().messages, vistas=msgs.filter(m=>m.role==='vista');
  ok(vistas.length===2,'dos tarjetas de vista: cómo quedó y tras la corrección ('+vistas.length+')');
  const v1=vistas[0];
- ok(v1 && v1.shots.length===2 && v1.shots.every(s=>fs.existsSync(s.path) && fs.statSync(s.path).size>1000),'capturas de escritorio y móvil guardadas');
+ ok(v1 && v1.shots.length===3 && v1.shots.every(s=>fs.existsSync(s.path) && fs.statSync(s.path).size>1000),'capturas de escritorio, tableta y móvil guardadas');
  ok(v1 && v1.shots.every(s=>s.uri.startsWith('vw:')),'las capturas llegan al chat como imágenes del panel');
  ok(v1 && v1.issues.some(i=>i.kind==='Diseño' && /Desborde horizontal en móvil/.test(i.text)),'detecta el desborde en móvil');
  ok(v1 && v1.issues.some(i=>i.kind==='Consola' && /fallo de prueba/.test(i.text)),'anota el error de consola');

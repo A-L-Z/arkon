@@ -1,5 +1,19 @@
 # Historial de cambios
 
+## 4.5.0
+- **Skills desde GitHub:** `/skill https://github.com/…` (o *Ajustes › Skills › Desde GitHub*). Antes de instalar avisa si la skill trae scripts. Las skills de Arkon también se enlazan en Claude Code y Codex para usarlas fuera de Arkon.
+- **Conectores MCP:** se agregan una vez (Playwright, Context7, GitHub, Archivos, Memoria o cualquier otro) y quedan configurados en Claude Code y en Codex. Arkon respeta la configuración que ya tenías y guarda una copia de seguridad.
+- **Plugins de Claude Code:** sus skills, comandos y conectores se usan también con Codex y Grok. Arkon avisa qué partes son exclusivas de Claude Code (hooks y subagentes).
+- **Comandos personalizados:** los `/comandos` de Claude Code, los prompts de Codex y los comandos de plugins funcionan en el chat, con `$ARGUMENTS` y `$1…$9`.
+- **AGENTS.md y CLAUDE.md unificados** con un botón, para que todas las IAs lean las mismas instrucciones.
+- **IAs locales:** detecta Ollama y LM Studio, descarga modelos con un botón y permite planear y responder con un modelo local.
+- **Modo privado:** todo se hace en tu computadora (Codex en modo local con `--oss`). Nada del proyecto sale a internet.
+- **Claves propias:** OpenRouter, Gemini y DeepSeek, guardadas cifradas en el almacén seguro del editor.
+- **Autocompletado con Tab** usando un modelo local (gratis y privado).
+- **Edición en línea:** selecciona código y pulsa `Ctrl+Alt+K` (`Cmd+Alt+K` en Mac) para cambiarlo con IA.
+- **Revisión de código:** `/pr` revisa la rama actual contra la principal; `/pr 12` revisa el pull request #12 (con `gh`).
+- **Ojos:** ahora también captura la vista de tableta (820 px).
+
 ## 4.4.0
 - Ojos: después de un cambio visual, Arkon abre el proyecto en un navegador invisible, toma capturas en escritorio (1366 px) y móvil (390 px) y anota errores de JavaScript, consola, red y desbordes horizontales.
 - Las capturas aparecen en el chat en una tarjeta con *Antes* y *Después*. Codex las revisa (con tu imagen de referencia, si adjuntaste una) y corrige lo que se vea mal.

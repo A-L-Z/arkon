@@ -80,6 +80,18 @@ const snap=()=>sent.filter(m=>m.type==='snapshot').pop();
  ok(R(path.join(PROJ,'AGENTS.md'))==='# Reglas\n- Usa TypeScript' && R(path.join(PROJ,'CLAUDE.md')).trim()==='@AGENTS.md','CLAUDE.md pasa a AGENTS.md y lo importa');
  await p.handle({type:'view',view:'skills'});
  ok(snap().instructions.unified,'instrucciones unificadas');
+ // Revisión de código de la rama
+ const {execSync}=require('child_process');const G=c=>execSync(c,{cwd:PROJ,stdio:'pipe'}).toString();
+ G('git add -A && git commit -qm base');G('git checkout -qb mejora');
+ W(path.join(PROJ,'src/app.js'),'// app\nconst total = precio * cantidad;\n');W(path.join(PROJ,'.env'),'TOKEN=superSecreto123\n');
+ G('git add -A -f && git commit -qm cambio');
+ fs.writeFileSync('/tmp/t7_codex_in','');
+ await p.handle({type:'task',text:'/pr'});
+ const pin=R('/tmp/t7_codex_in');
+ ok(/DIFF DE LA RAMA MEJORA CONTRA MAIN/.test(pin) && /const total = precio \* cantidad/.test(pin),'/pr envía el diff de la rama contra main');
+ ok(!pin.includes('superSecreto123'),'el diff nunca incluye archivos .env');
+ ok(/sandbox read-only/.test(R('/tmp/t7_codex_args').split('---').filter(x=>x.trim()).pop()),'la revisión se hace sin modificar archivos');
+ ok(snap().messages.some(m=>m.role==='answer'),'la revisión aparece en el chat');
  // URLs de skills
  const sk=require(process.env.ARKON_ROOT+'/lib/skills.js');
  ok(sk.parseGitUrl('https://github.com/a/b/tree/main/skills/x').sub==='skills/x' && !sk.parseGitUrl('http://github.com/a/b') && !sk.parseGitUrl('https://github.com/a/b/tree/main/../x'),'solo direcciones https seguras');

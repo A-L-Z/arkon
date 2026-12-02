@@ -39,6 +39,7 @@ class FlowFeature {
       else if (['commit', 'github', 'subir'].includes(name)) { await this.gitForm(); return; }
       else if (['run', 'correr', 'ejecutar'].includes(name)) { await this.runServers(); return; }
       else if (['ver', 'mira', 'vista', 'captura', 'see'].includes(name)) { await this.eyesLook(arg); return; }
+      else if (['pr', 'revisa-pr', 'review'].includes(name)) { await this.reviewPR(arg, true); return; }
       else if (['skill', 'skills'].includes(name)) { if (arg) await this.skillFromGit(arg); else this.showView('skills'); return; }
       else if (['conector', 'conectores', 'mcp'].includes(name)) { await this.connectorAdd(''); return; }
       else if (['deshacer', 'undo'].includes(name)) text = 'deshaz';

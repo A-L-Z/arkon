@@ -44,6 +44,12 @@ Al abrir Arkon por primera vez, un asistente revisa todo lo anterior y te ayuda 
 
 **Ojos: revisión visual.** Cuando un cambio afecta a lo que se ve, Arkon abre el proyecto en un navegador invisible (tu Chrome, Chromium, Edge o Brave), toma capturas en escritorio y móvil, y anota los errores de JavaScript, de consola y de red, además de los desbordes horizontales. Las capturas aparecen en el chat, con *Antes* y *Después*, y Codex las revisa para corregir lo que se vea mal. Si adjuntas una imagen de referencia, Codex compara el resultado con ella. Usa `/ver` para mirar el proyecto en cualquier momento, o `/ver http://localhost:3000` para una dirección concreta. Necesita que el proyecto esté corriendo (`/run`) o que tenga un `index.html`.
 
+**Compatible con Claude Code y Codex.** Instala skills desde GitHub con `/skill <dirección>` y úsalas con Claude, Codex y Grok. Agrega conectores MCP una sola vez (`/conector`) y quedan configurados en Claude Code y en Codex. Las skills, comandos y conectores de tus plugins de Claude Code también funcionan con las otras IAs. Tus `/comandos` de Claude Code y prompts de Codex aparecen en el chat.
+
+**IAs locales y modo privado.** Arkon detecta Ollama y LM Studio, descarga modelos con un botón y puede planear y responder con ellos. En modo privado todo se hace en tu computadora. También admite tus propias claves de OpenRouter, Gemini y DeepSeek, guardadas cifradas.
+
+**Funciones de editor.** Autocompletado con Tab usando un modelo local, edición en línea con `Ctrl+Alt+K` y revisión de código con `/pr`.
+
 **Cola de tareas.** Mientras Arkon trabaja puedes seguir escribiendo. Cada mensaje nuevo espera su turno, y puedes reordenar, quitar o pausar la cola.
 
 **Comandos rápidos.**
@@ -85,6 +91,7 @@ Al abrir Arkon por primera vez, un asistente revisa todo lo anterior y te ayuda 
 - **Nada fuera del proyecto.** Las menciones y el panel no pueden leer archivos fuera de la carpeta del proyecto.
 - **Solo carpetas de confianza.** Arkon no se activa en modo restringido, y los comandos de los agentes solo se configuran en tus Ajustes de usuario. Un repositorio clonado no puede cambiarlos.
 - **Capturas en tu computadora.** Las capturas de la revisión visual se toman con un navegador local y temporal, sin tu perfil ni tus sesiones, y se borran a los 14 días.
+- **Claves cifradas.** Las claves de OpenRouter, Gemini y DeepSeek se guardan en el almacén seguro del editor, nunca en los ajustes ni en el proyecto. Los tokens de los conectores se quedan en la configuración local de Claude Code y Codex.
 - **Deshacer siempre.** Antes de cada ejecución, Arkon guarda un punto de control en un Git interno, fuera de tu proyecto y sin tocar tu repositorio.
 
 Más detalles en [SECURITY.md](SECURITY.md).

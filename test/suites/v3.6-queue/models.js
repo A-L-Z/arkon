@@ -11,6 +11,7 @@ const srv=http.createServer((req,res)=>{let b='';req.on('data',d=>b+=d);req.on('
   if(req.url==='/v1/chat/completions'){const j=JSON.parse(b);const q=j.messages[j.messages.length-1].content;
     const sys=(j.messages[0]||{}).content||'';const text=/asistente de Arkon/.test(sys)?'Respuesta local: el proyecto usa Node.':'## Resumen\nPlan local.\n\n## Archivos\n- `src/app.js` — editar\n\n## Pasos\n1. Cambiar el color.';
     res.end(JSON.stringify({choices:[{message:{content:'<think>pensando</think>'+text}}],usage:{prompt_tokens:100,completion_tokens:20}}));return}
+  if(req.url==='/api/generate'){const j=JSON.parse(b);res.end(JSON.stringify({response:j.suffix!==undefined&&j.prompt.endsWith('return ')?'a + b;':''}));return}
   res.statusCode=404;res.end('{}');});});
 srv.listen(0,'127.0.0.1',async()=>{
  const port=srv.address().port;
@@ -72,6 +73,16 @@ srv.listen(0,'127.0.0.1',async()=>{
   await p.handle({type:'deleteKey',provider:'openrouter'});
   ok(!secrets['arkon.key.openrouter'],'borrar la clave');
   const llm=require(process.env.ARKON_ROOT+'/lib/llm.js');
+  // Autocompletado (FIM de Ollama)
+  const comp=await llm.complete({provider:'ollama',model:'qwen2.5-coder:1.5b',prefix:'function suma(a, b) {\n  return ',suffix:'\n}',cfg:{ollamaUrl:'http://127.0.0.1:'+port}});
+  ok(comp==='a + b;','autocompletado con el prefijo y el sufijo del cursor');
+  const gen=seen.filter(s=>s.url==='/api/generate').pop();
+  ok(gen && JSON.parse(gen.body).suffix==='\n}','se envía el código después del cursor (relleno en medio)');
+  vscode.languages=vscode.languages||{};
+  const edfx=require(process.env.ARKON_ROOT+'/src/editor.js');
+  vscode._conf.autocompleteModel='';
+  ok(edfx.pickCompletionModel([{name:'llama3:8b',size:5e9},{name:'qwen2.5-coder:7b',size:4.7e9},{name:'qwen2.5-coder:1.5b',size:1e9}])==='qwen2.5-coder:1.5b','elige el modelo coder más ligero para autocompletar');
+  ok(edfx.cleanSuggestion('```js\nreturn x;\n}\n```','}')==='return x;','limpia bloques de código y no repite lo que sigue al cursor');
   ok(!llm.validModel('a b') && !llm.validModel('x;rm') && llm.validModel('qwen2.5-coder:7b'),'nombres de modelo validados');
  }catch(e){console.log('FAIL excepción '+e.stack);process.exitCode=1}
  srv.close();process.exit();

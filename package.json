@@ -2,7 +2,7 @@
   "name": "duo-ai-local",
   "displayName": "Arkon",
   "description": "Agente de desarrollo para VS Code: Claude planifica, Codex y Grok implementan, tú revisas cada cambio y lo subes a GitHub. Usa tus propias cuentas; Arkon no guarda ni envía tus claves.",
-  "version": "4.3.1",
+  "version": "4.4.0",
   "publisher": "local-duo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -425,6 +425,34 @@
             "Usarlo solo en el chat"
           ],
           "description": "Al elegir en el chat un proyecto que no está abierto, abrirlo también en el editor."
+        },
+        "duoAI.visualCheck": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "always",
+            "off"
+          ],
+          "enumDescriptions": [
+            "Solo cuando los cambios afectan a lo que se ve (HTML, CSS, componentes…)",
+            "Después de cada tarea que modifique archivos",
+            "Nunca"
+          ],
+          "default": "auto",
+          "description": "Ojos: después de los cambios, Arkon abre el proyecto en un navegador invisible, toma capturas en escritorio y móvil, anota los errores de consola y de red, y se los enseña a la IA para que corrija lo que se vea mal."
+        },
+        "duoAI.visualRetries": {
+          "type": "number",
+          "default": 1,
+          "minimum": 0,
+          "maximum": 3,
+          "description": "Cuántas veces la IA puede revisar las capturas y corregir. 0 = solo enseñar las capturas en el chat."
+        },
+        "duoAI.visualBrowser": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Ruta de Chrome, Chromium, Edge o Brave para las capturas. Vacío = detectarlo automáticamente."
         }
       }
     },

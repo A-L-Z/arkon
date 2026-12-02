@@ -5,6 +5,16 @@ out=""; prev=""; for a in "$@"; do if [ "$prev" = "--output-last-message" ]; the
 in=$(cat); echo "$@" >> /tmp/t7_codex_args; echo "---" >> /tmp/t7_codex_args; echo "$in" >> /tmp/t7_codex_in; echo "=====" >> /tmp/t7_codex_in
 if echo "$in" | grep -q "palabra OK"; then msg="OK";
 elif echo "$@" | grep -q "sandbox read-only"; then msg="Respuesta sobre el documento.";
+elif echo "$in" | grep -q "REVISIÓN VISUAL"; then
+  echo "visual $*" >> /tmp/t7_visual
+  if echo "$in" | grep -q "Desborde horizontal"; then sed -i 's/width:900px/max-width:100%/' index.html; msg="Arreglé el desborde de la caja roja en móvil.";
+  else msg="VISUAL OK"; fi
+elif echo "$in" | grep -q "caja roja"; then
+  cat > index.html <<'HTML'
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font-family:sans-serif}.caja{width:900px;background:#c33;color:#fff;padding:20px;box-sizing:border-box}</style></head>
+<body><h1>Hola</h1><div class="caja">Caja roja</div><script>console.error("fallo de prueba")</script></body></html>
+HTML
+  msg="**Hecho** caja roja";
 elif echo "$in" | grep -q "DOS BLOQUES"; then
   python3 - <<'PY'
 p='src/app.js'; L=open(p).read().split('\n')

@@ -186,6 +186,7 @@ class Arkon {
   }
   withImageUris(list) {
     return list.map(m => {
+      if (m.role === 'vista') return this.vistaUris(m);
       if (m.role !== 'user' || (!(m.images && m.images.length) && !(m.files && m.files.length))) return m;
       return {...m, images: (m.images || []).map(i => ({name: i.name, uri: this.imageUri(i.path)})), files: (m.files || []).map(f => ({name: f.name, size: f.size, note: f.note}))};
     });
@@ -273,6 +274,9 @@ class Arkon {
         case 'setModel': await cfg().update('claudeModel', String(m.value || ''), vscode.ConfigurationTarget.Global); this.push(); break;
         case 'openDiff': await this.openDiff(m.msgId, m.path); break;
         case 'openFile': await this.openFile(m.path); break;
+        case 'eyesOpen': await this.eyesOpen(m.path); break;
+        case 'eyesFix': await this.eyesFix(String(m.msgId || '')); break;
+        case 'eyesLook': await this.eyesLook(''); break;
         case 'acceptFile': this.acceptFile(m.msgId, m.path); break;
         case 'revertFile': await this.revertFile(m.msgId, m.path); break;
         case 'acceptAll': this.acceptAll(m.msgId); break;
@@ -377,7 +381,7 @@ class Arkon {
 
 }
 
-const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html'];
+const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes'];
 for (const name of FEATURES) {
   const Feature = require('./features/' + name);
   for (const [key, d] of Object.entries(Object.getOwnPropertyDescriptors(Feature.prototype))) {

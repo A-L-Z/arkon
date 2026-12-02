@@ -13,7 +13,8 @@ class CodexFeature {
     lines.push('TAREA:\n' + job.task);
     if (job.plan) lines.push('PLAN APROBADO (síguelo; si algo no encaja con el código real, adáptalo con criterio y dilo al final):\n' + job.plan);
     if (job.docs && job.docs.length) lines.push('DOCUMENTOS ADJUNTOS por el usuario (léelos desde estas rutas si los necesitas):\n' + job.docs.map(d => '- ' + d.name + ': ' + d.path).join('\n'));
-    if (job.images && job.images.length) lines.push('IMÁGENES ADJUNTAS por el usuario (analízalas; ya van adjuntas o ábrelas desde estas rutas):\n' + job.images.map(i => '- ' + i.path).join('\n'));
+    if (job.images && job.images.length && !job.visualReview) lines.push('IMÁGENES ADJUNTAS por el usuario (analízalas; ya van adjuntas o ábrelas desde estas rutas):\n' + job.images.map(i => '- ' + i.path).join('\n'));
+    if (job.visualReview) lines.push('CAPTURAS Y REFERENCIAS (van adjuntas; también puedes abrirlas):\n' + job.images.map(i => '- ' + i.path).join('\n'));
     if (job.skills && job.skills.length) lines.push('SKILLS: antes de empezar lee y aplica estos archivos:\n' + job.skills.map(s => '- ' + s.name + ': ' + s.file).join('\n'));
     else if (!job.plan) {
       const sk = this.enabledSkills();
@@ -32,7 +33,8 @@ class CodexFeature {
     else if (mode === 'network') rules.push('Tienes internet, pero solo puedes escribir dentro del proyecto y en /tmp.');
     else rules.push('No tienes internet; solo puedes escribir dentro del proyecto.');
     lines.push('REGLAS:\n- ' + rules.join('\n- '));
-    lines.push('AL TERMINAR responde breve en español, en Markdown: **Hecho** (qué cambiaste), **Comandos** (los que ejecutaste y su resultado), **Pendiente** (si algo falló o falta).');
+    if (job.visualReview) lines.push('AL TERMINAR: si no cambiaste nada responde solo "VISUAL OK"; si corregiste algo, responde breve en español qué arreglaste.');
+    else lines.push('AL TERMINAR responde breve en español, en Markdown: **Hecho** (qué cambiaste), **Comandos** (los que ejecutaste y su resultado), **Pendiente** (si algo falló o falta).');
     return redact(lines.join('\n\n')).text;
   }
 
@@ -99,6 +101,9 @@ class CodexFeature {
     try { base = await this.checkpoints.snapshot('antes: ' + job.task.slice(0, 80)); }
     catch (e) { this.notice('No se pudo crear el punto de control (¿está instalado git?). Los cambios no se podrán deshacer desde Arkon. ' + e.message.slice(0, 200)); }
     if (token !== this.runId) return;
+    // Ojos: cómo se ve antes de cambiar nada (solo tareas visuales con algo que abrir)
+    const eyesBefore = job.resumeId ? null : await this.eyesBefore(job);
+    if (token !== this.runId) return;
 
     // Trabajo en equipo: subtareas repartidas entre agentes; después Codex integra y verifica
     if (job.subtasks && job.subtasks.length && !job.resumeId) {
@@ -163,6 +168,18 @@ class CodexFeature {
         ? 'Verificación correcta' + (verification.attempts > 1 ? ' tras ' + verification.attempts + ' intentos' : '')
         : 'La verificación sigue fallando tras ' + verification.attempts + (verification.attempts === 1 ? ' intento' : ' intentos');
       this.add('verify', text, {ok: verification.ok, results: verification.results, attempts: verification.attempts});
+    }
+
+    // Ojos: abrir el resultado en un navegador invisible, enseñarlo y corregir lo que se vea mal
+    if (base && !error) {
+      this.state = 'running';
+      try {
+        const files = await this.checkpoints.changes(base);
+        const fix = await this.eyesAfter(job, token, files, eyesBefore);
+        if (token !== this.runId) return;
+        if (fix) this.add('result', fix, {agent: 'Codex · revisión visual'});
+      } catch (e) { this.notice('No se pudo hacer la revisión visual: ' + String(e.message || e).slice(0, 200)); }
+      this.state = 'idle'; this.progress = '';
     }
 
     if (base) {

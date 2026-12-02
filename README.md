@@ -42,6 +42,8 @@ Al abrir Arkon por primera vez, un asistente revisa todo lo anterior y te ayuda 
 
 **Dictado por voz.** En el editor Arkon pulsas el micrófono, hablas y vuelves a pulsar: el texto aparece en el chat. Se transcribe en tu computadora con Whisper (la primera vez descarga el modelo, 57 MB, con tu permiso). En VS Code normal se usa el dictado del propio editor.
 
+**Ojos: revisión visual.** Cuando un cambio afecta a lo que se ve, Arkon abre el proyecto en un navegador invisible (tu Chrome, Chromium, Edge o Brave), toma capturas en escritorio y móvil, y anota los errores de JavaScript, de consola y de red, además de los desbordes horizontales. Las capturas aparecen en el chat, con *Antes* y *Después*, y Codex las revisa para corregir lo que se vea mal. Si adjuntas una imagen de referencia, Codex compara el resultado con ella. Usa `/ver` para mirar el proyecto en cualquier momento, o `/ver http://localhost:3000` para una dirección concreta. Necesita que el proyecto esté corriendo (`/run`) o que tenga un `index.html`.
+
 **Cola de tareas.** Mientras Arkon trabaja puedes seguir escribiendo. Cada mensaje nuevo espera su turno, y puedes reordenar, quitar o pausar la cola.
 
 **Comandos rápidos.**
@@ -82,6 +84,7 @@ Al abrir Arkon por primera vez, un asistente revisa todo lo anterior y te ayuda 
 - **Secretos ocultos.** Antes de enviar texto a cualquier agente, Arkon oculta claves de API, tokens, contraseñas, JWT y claves privadas. Los archivos `.env` y de claves nunca se envían ni se adjuntan.
 - **Nada fuera del proyecto.** Las menciones y el panel no pueden leer archivos fuera de la carpeta del proyecto.
 - **Solo carpetas de confianza.** Arkon no se activa en modo restringido, y los comandos de los agentes solo se configuran en tus Ajustes de usuario. Un repositorio clonado no puede cambiarlos.
+- **Capturas en tu computadora.** Las capturas de la revisión visual se toman con un navegador local y temporal, sin tu perfil ni tus sesiones, y se borran a los 14 días.
 - **Deshacer siempre.** Antes de cada ejecución, Arkon guarda un punto de control en un Git interno, fuera de tu proyecto y sin tocar tu repositorio.
 
 Más detalles en [SECURITY.md](SECURITY.md).

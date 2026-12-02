@@ -11,7 +11,7 @@ const {Checkpoints} = require('../lib/checkpoint');
 
 const VERSION = require('../package.json').version;
 const BASE_SCHEME = 'arkon-base';
-const COMMAND_HELP = 'Comandos rápidos:\n/fix [detalle] — arregla los errores del panel de Problemas\n/test — ejecuta las pruebas o la compilación ahora\n/explica [tema] — explica algo del proyecto en el chat\n/commit — commit y subir a GitHub\n/run — arranca el proyecto\n/deshacer — deshace los últimos cambios\n/nuevo — nueva conversación\n/ask [pregunta] — pregunta sin modificar archivos';
+const COMMAND_HELP = 'Comandos rápidos:\n/fix [detalle] — arregla los errores del panel de Problemas\n/test — ejecuta las pruebas o la compilación ahora\n/explica [tema] — explica algo del proyecto en el chat\n/commit — commit y subir a GitHub\n/run — arranca el proyecto\n/ver [url] — capturas de cómo se ve (escritorio y móvil) y errores del navegador\n/deshacer — deshace los últimos cambios\n/nuevo — nueva conversación\n/ask [pregunta] — pregunta sin modificar archivos';
 const cfg = () => vscode.workspace.getConfiguration('duoAI');
 
 // Decoraciones en el editor (se crean una sola vez)

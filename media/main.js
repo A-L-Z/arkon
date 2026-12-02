@@ -9,6 +9,7 @@
 
   // ---------- íconos lineales (monocromos, heredan el color del texto) ----------
   const ICONS = {
+    eye: '<svg viewBox="0 0 16 16"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></svg>',
     arrowUp: '<svg viewBox="0 0 16 16"><path d="M8 13V3.5M3.75 7.5 8 3.25l4.25 4.25"/></svg>',
     stop: '<svg viewBox="0 0 16 16"><rect x="4.25" y="4.25" width="7.5" height="7.5" rx="1" fill="currentColor" stroke="none"/></svg>',
     folder: '<svg viewBox="0 0 16 16"><path d="M1.75 4.25v8.5h12.5v-7H7.6L6.1 4.25z"/></svg>',
@@ -263,6 +264,7 @@
     {value: '/ask ', label: '/ask', detail: 'Pregunta sin modificar archivos'},
     {value: '/commit', label: '/commit', detail: 'Commit y subir a GitHub'},
     {value: '/run', label: '/run', detail: 'Arranca el proyecto'},
+    {value: '/ver', label: '/ver', detail: 'Capturas de cómo se ve y errores del navegador'},
     {value: '/deshacer', label: '/deshacer', detail: 'Deshace los últimos cambios'},
     {value: '/nuevo', label: '/nuevo', detail: 'Nueva conversación'},
     {value: '/ayuda', label: '/ayuda', detail: 'Lista de comandos'}
@@ -687,6 +689,60 @@
     }
     c.append(list);
     if (m.actions && m.actions.length) { const f = el('div', 'card-foot'); f.append(actionButtons(m.actions, m.id, true)); c.append(f); }
+    return c;
+  }
+
+  // ---------- ojos: capturas del proyecto ----------
+  const VIEW_NAMES = {escritorio: 'Escritorio', movil: 'Móvil'};
+  function vistaCard(m) {
+    const problems = (m.issues || []).length;
+    const c = el('div', 'card vista' + (problems ? ' fail' : ' ok'));
+    const h = el('div', 'card-head');
+    const title = m.manual ? 'Vista actual' : m.label === 'después' ? 'Cómo quedó' : /^corrección/.test(m.label || '') ? 'Después de corregir' : 'Vista';
+    h.append(icon('eye'), el('span', 'card-title', title));
+    const status = m.verdict === 'ok' ? 'Revisado: se ve bien' : m.verdict === 'fixed' ? 'Corregido tras revisar' : problems ? problems + (problems === 1 ? ' problema' : ' problemas') : 'Sin errores';
+    h.append(el('span', 'vista-status', status));
+    c.append(h);
+    // Antes / después
+    let showing = 'after';
+    const hasBefore = m.before && m.before.shots && m.before.shots.length;
+    const grid = el('div', 'vista-grid');
+    const paint = () => {
+      grid.textContent = '';
+      const list = showing === 'before' ? m.before.shots : (m.shots || []);
+      for (const s of list) {
+        const f = el('figure', 'vista-shot ' + s.view);
+        const img = el('img'); img.src = s.uri; img.alt = VIEW_NAMES[s.view] || s.view; img.loading = 'lazy';
+        img.title = 'Abrir en grande';
+        img.addEventListener('click', () => post('eyesOpen', {path: s.path}));
+        f.append(img, el('figcaption', '', (VIEW_NAMES[s.view] || s.view) + ' · ' + s.width + ' px'));
+        grid.append(f);
+      }
+    };
+    if (hasBefore) {
+      const seg = el('div', 'vista-seg');
+      const bA = button('Antes', 'segbtn', () => { showing = 'before'; bA.classList.add('on'); bD.classList.remove('on'); paint(); });
+      const bD = button('Después', 'segbtn on', () => { showing = 'after'; bD.classList.add('on'); bA.classList.remove('on'); paint(); });
+      seg.append(bA, bD);
+      c.append(seg);
+    }
+    paint();
+    c.append(grid);
+    if (problems) {
+      const list = el('div', 'filelist');
+      for (const i of m.issues) {
+        const row = el('div', 'vrow vista-issue');
+        row.append(el('span', 'vkind', i.kind), el('span', 'vlabel', i.text));
+        list.append(row);
+      }
+      c.append(list);
+    }
+    if (m.fix) { const p = el('div', 'vista-fix', m.fix); c.append(p); }
+    const foot = el('div', 'card-foot');
+    const row = el('div', 'actions-row');
+    if (snap.state === 'idle') row.append(button('Que la IA lo corrija', 'btn' + (problems ? ' primary' : ''), () => post('eyesFix', {msgId: m.id})));
+    row.append(button('Volver a mirar', 'btn', () => post('eyesLook', {})));
+    foot.append(row); c.append(foot);
     return c;
   }
 
@@ -1129,6 +1185,8 @@
         wrap.append(errorCard(m));
       } else if (m.role === 'verify') {
         wrap.append(verifyCard(m));
+      } else if (m.role === 'vista') {
+        wrap.append(vistaCard(m));
       } else if (m.role === 'git') {
         wrap.append(gitCard(m));
       } else {

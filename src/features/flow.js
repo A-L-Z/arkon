@@ -38,6 +38,7 @@ class FlowFeature {
       else if (['explica', 'explain', 'explicame'].includes(name)) text = '/ask Explica ' + (arg || 'cómo funciona este proyecto');
       else if (['commit', 'github', 'subir'].includes(name)) { await this.gitForm(); return; }
       else if (['run', 'correr', 'ejecutar'].includes(name)) { await this.runServers(); return; }
+      else if (['ver', 'mira', 'vista', 'captura', 'see'].includes(name)) { await this.eyesLook(arg); return; }
       else if (['deshacer', 'undo'].includes(name)) text = 'deshaz';
       else if (['nuevo', 'clear', 'limpiar'].includes(name)) { this.messages.pop(); await this.clearHistory(); return; }
       else if (['ayuda', 'help', 'comandos'].includes(name)) { this.add('system', COMMAND_HELP); return; }

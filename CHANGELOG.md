@@ -1,5 +1,11 @@
 # Historial de cambios
 
+## 4.4.0
+- Ojos: después de un cambio visual, Arkon abre el proyecto en un navegador invisible, toma capturas en escritorio (1366 px) y móvil (390 px) y anota errores de JavaScript, consola, red y desbordes horizontales.
+- Las capturas aparecen en el chat en una tarjeta con *Antes* y *Después*. Codex las revisa (con tu imagen de referencia, si adjuntaste una) y corrige lo que se vea mal.
+- Comando `/ver [dirección]` para mirar el proyecto sin cambiar nada, y botón *Que la IA lo corrija* en cada tarjeta.
+- Ajustes nuevos: `duoAI.visualCheck` (auto, siempre o nunca), `duoAI.visualRetries` y `duoAI.visualBrowser`.
+
 ## 4.3.1
 - En el editor Arkon, al abrir un proyecto se muestran sus archivos junto al chat.
 

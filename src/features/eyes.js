@@ -1,0 +1,140 @@
+'use strict';
+const {vscode, fs, path, cfg} = require('../shared');
+const eyesLib = require('../../lib/eyes');
+
+const VISUAL_WORDS = /(?<!\p{L})(dise[ñn]o|color|colores|estilo|estilos|css|p[aá]gina|pantalla|vista|bot[oó]n|botones|men[uú]|header|footer|navbar|landing|hero|layout|responsive|m[oó]vil|celular|tablet|ui|interfaz|tarjeta|card|modal|formulario|fuente|tipograf[ií]a|logo|imagen|im[aá]genes|animaci[oó]n|se ve|bonito|centrar|alinea|espaciado|margen|padding|tema|oscuro|claro|igual a|como esta imagen|parecido)(?!\p{L})/iu;
+
+// "Ojos": Arkon mira lo que construyó la IA (capturas + errores del navegador) y se lo enseña para que lo corrija.
+class EyesFeature {
+  get eyesMode() { return cfg().get('visualCheck', 'auto'); }
+
+  /** Navegador configurado o detectado. */
+  eyesBrowser() {
+    const custom = String(cfg().get('visualBrowser', '') || '').trim();
+    if (custom) { try { if (fs.statSync(custom).isFile()) return custom; } catch {} }
+    return eyesLib.findBrowser();
+  }
+
+  /** Captura el proyecto. label: 'antes' | 'después' | 'corrección N' | 'vista'. Devuelve null si no hay qué abrir. */
+  async eyesCapture(label, url) {
+    const target = url ? {url, kind: 'url'} : eyesLib.pickTarget(this.project, this.servers);
+    if (!target) return null;
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const dir = path.join(this.attachDir, 'ojos-tmp-' + id);
+    const r = await eyesLib.capture({url: target.url, outDir: dir, browser: this.eyesBrowser()});
+    // Se guardan junto a los adjuntos (limpieza automática a los 14 días)
+    const shots = r.shots.map(s => {
+      const dest = path.join(this.attachDir, 'ojos-' + id + '-' + s.view + '.png');
+      fs.renameSync(s.file, dest);
+      return {view: s.view, path: dest, width: s.width, height: s.height};
+    });
+    try { fs.rmSync(dir, {recursive: true, force: true}); } catch {}
+    return {label, url: target.url, kind: target.kind, shots, issues: r.issues, simple: !!r.simple};
+  }
+
+  /** ¿Conviene mirar esta tarea? */
+  eyesWanted(job, files) {
+    const mode = this.eyesMode;
+    if (mode === 'off') return false;
+    if (mode === 'always') return true;
+    const refs = job.images && job.images.length;
+    return eyesLib.isVisualChange((files || []).map(f => f.path)) || (!files && (VISUAL_WORDS.test(job.task || '') || !!refs));
+  }
+
+  /** Antes de que la IA toque nada: captura de cómo está ahora (solo si hay qué abrir y la tarea es visual). */
+  async eyesBefore(job) {
+    if (!this.eyesWanted(job, null) || !eyesLib.pickTarget(this.project, this.servers) || !this.eyesBrowser()) return null;
+    try { return await this.eyesCapture('antes'); } catch { return null; }
+  }
+
+  /**
+   * Después de los cambios: mira, enseña y, si algo está mal, le pasa las capturas a Codex para que lo corrija.
+   * Devuelve el último resultado de Codex de las correcciones (o '').
+   */
+  async eyesAfter(job, token, files, before) {
+    if (!files || !files.length || !this.eyesWanted(job, files)) return '';
+    if (!this.eyesBrowser()) {
+      if (!this.context.globalState.get('arkon.eyesNoBrowserShown')) {
+        this.context.globalState.update('arkon.eyesNoBrowserShown', true);
+        this.notice('Para que Arkon revise visualmente lo que se construye, instala Chrome, Chromium, Edge o Brave (o indica su ruta en el ajuste duoAI.visualBrowser).');
+      }
+      return '';
+    }
+    if (!eyesLib.pickTarget(this.project, this.servers)) return '';
+    const retries = Math.max(0, Math.min(3, cfg().get('visualRetries', 1)));
+    const refs = (job.images || []).filter(i => i && i.path && fs.existsSync(i.path));
+    let fixResult = '';
+    for (let round = 0; ; round++) {
+      if (token !== this.runId) return fixResult;
+      this.progress = round === 0 ? 'Revisando cómo se ve (escritorio y móvil)…' : 'Revisando la corrección visual…';
+      this.post({type: 'progress', text: this.progress});
+      let shot;
+      try { shot = await this.eyesCapture(round === 0 ? 'después' : 'corrección ' + round); }
+      catch (e) { this.notice('No se pudo revisar visualmente: ' + String(e.message || e).slice(0, 200)); return fixResult; }
+      if (token !== this.runId || !shot) return fixResult;
+      this.add('vista', '', {...shot, before: round === 0 && before ? before : null});
+      if (round >= retries) return fixResult;
+      // Codex revisa las capturas (y la referencia del usuario, si la hay)
+      this.progress = 'Codex revisa las capturas…';
+      this.post({type: 'progress', text: this.progress});
+      const prompt = eyesLib.reviewPrompt({task: job.task, url: shot.url, issues: shot.issues, reference: refs.length > 0});
+      const images = [...shot.shots.map(s => ({name: s.view + '.png', path: s.path})), ...refs];
+      const out = await this.codexOnce({task: prompt, images, visualReview: true}, token);
+      if (token !== this.runId) return fixResult;
+      if (out.error) { this.notice('La revisión visual no pudo terminar: ' + String(out.error.message || out.error).slice(0, 200)); return fixResult; }
+      const text = String(out.result || '').trim();
+      if (/^\W*VISUAL OK\W*$/i.test(text) || /^VISUAL OK\b/i.test(text)) {
+        const last = [...this.messages].reverse().find(m => m.role === 'vista');
+        if (last) { last.verdict = 'ok'; this.save(); this.push(); }
+        return fixResult;
+      }
+      fixResult = text;
+      const last = [...this.messages].reverse().find(m => m.role === 'vista');
+      if (last) { last.verdict = 'fixed'; last.fix = text.slice(0, 600); this.save(); this.push(); }
+    }
+  }
+
+  /** /ver [url] — enseña cómo se ve ahora el proyecto, sin cambiar nada. */
+  async eyesLook(arg) {
+    if (!this.project) { this.notice('Selecciona un proyecto primero.'); return; }
+    const url = /^(https?:\/\/|file:\/\/)\S+$/i.test(arg || '') ? arg : (/^:?\d{2,5}$/.test(arg || '') ? 'http://localhost:' + arg.replace(':', '') : '');
+    if (!url && !eyesLib.pickTarget(this.project, this.servers)) {
+      this.notice('No hay nada que abrir: arranca el proyecto con /run (o escribe /ver http://localhost:3000). Si es una web estática, necesita un index.html.');
+      return;
+    }
+    if (!this.eyesBrowser()) { this.notice('No encontré Chrome, Chromium, Edge ni Brave. Instala uno o indica su ruta en el ajuste duoAI.visualBrowser.'); return; }
+    this.progress = 'Tomando capturas…'; this.push();
+    try {
+      const shot = await this.eyesCapture('vista', url || undefined);
+      this.progress = '';
+      if (shot) this.add('vista', '', {...shot, manual: true});
+    } catch (e) { this.progress = ''; this.notice('No se pudieron tomar las capturas: ' + String(e.message || e).slice(0, 200)); }
+    this.push();
+  }
+
+  /** Botón de la tarjeta: que la IA corrija lo que se ve. */
+  async eyesFix(msgId) {
+    const m = this.msg(msgId);
+    if (!m || m.role !== 'vista' || this.state !== 'idle') return;
+    const issues = (m.issues || []).map(i => '- [' + i.kind + '] ' + i.text).join('\n');
+    const text = 'Revisa cómo se ve el proyecto en las capturas adjuntas (escritorio y móvil) y corrige lo que esté mal' + (issues ? '. Errores del navegador:\n' + issues : '.');
+    const imgs = (m.shots || []).filter(s => fs.existsSync(s.path)).map(s => ({id: 'ojos-' + s.view + '-' + Date.now(), name: s.view + '.png', path: s.path, kind: 'image'}));
+    this.attachments = [...(this.attachments || []), ...imgs];
+    await this.task(text);
+  }
+
+  /** Abre una captura en una pestaña del editor. */
+  async eyesOpen(p) {
+    const full = path.resolve(String(p || ''));
+    if (!full.startsWith(path.resolve(this.attachDir) + path.sep) || !/\.png$/i.test(full) || !fs.existsSync(full)) return;
+    await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(full), {preview: true});
+  }
+
+  /** Rutas de imagen → URIs del webview para las tarjetas de vista. */
+  vistaUris(m) {
+    const map = list => (list || []).map(s => ({view: s.view, width: s.width, height: s.height, path: s.path, uri: this.imageUri(s.path)}));
+    return {...m, shots: map(m.shots), before: m.before ? {...m.before, shots: map(m.before.shots)} : null};
+  }
+}
+
+module.exports = EyesFeature;

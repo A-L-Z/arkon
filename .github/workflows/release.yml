@@ -52,11 +52,12 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           VSIX=$(ls dist/*.vsix)
           cp "$VSIX" "arkon-$VERSION.vsix"
+          sha256sum "arkon-$VERSION.vsix" > SHA256SUMS
           # Notas: la sección de esta versión en CHANGELOG.md
           awk -v v="## $VERSION" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notas.md
           printf '\n**Instalar:** descarga `arkon-%s.vsix` y en VS Code ve a Extensiones › ⋯ › Install from VSIX…, o ejecuta `code --install-extension arkon-%s.vsix`.\n' "$VERSION" "$VERSION" >> notas.md
           if gh release view "v$VERSION" >/dev/null 2>&1; then
-            gh release upload "v$VERSION" "arkon-$VERSION.vsix" --clobber
+            gh release upload "v$VERSION" "arkon-$VERSION.vsix" SHA256SUMS --clobber
           else
-            gh release create "v$VERSION" "arkon-$VERSION.vsix" --title "Arkon $VERSION" --notes-file notas.md --target "$GITHUB_SHA"
+            gh release create "v$VERSION" "arkon-$VERSION.vsix" SHA256SUMS --title "Arkon $VERSION" --notes-file notas.md --target "$GITHUB_SHA"
           fi

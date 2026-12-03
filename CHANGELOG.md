@@ -1,5 +1,15 @@
 # Historial de cambios
 
+## 5.0.0
+- **Tareas en paralelo:** `/paralelo <tarea>` hace que Codex trabaje en una copia aparte del proyecto (git worktree con rama propia) mientras sigues usando el chat. Al terminar, *Aplicar al proyecto* lleva los cambios a la revisión normal (se pueden deshacer) o *Descartar* los borra. Hasta 3 a la vez.
+- **Índice del proyecto y `/buscar`:** búsqueda local por significado (BM25 + nombres de funciones y clases), incremental. Con un modelo de embeddings en Ollama, la búsqueda es semántica. El índice también elige mejor el código que recibe Claude al planear.
+- **Ojos para programas de terminal:** `/ver` ejecuta programas de Python, Node, Go o Rust unos segundos, muestra la salida y detecta errores; *Que la IA lo corrija* se los pasa a Codex.
+- **Consumo por IA:** usos de cada IA hoy y en 7 días, con tokens y actividad diaria.
+- **Recuperación:** si el editor se cierra a mitad de una tarea, al volver puedes reintentarla.
+- **Auto-actualización:** aviso de versión nueva y actualización con un clic (editor en Linux, macOS y Windows; extensión en VS Code), con comprobación SHA-256.
+- **Interfaz en inglés:** *Ajustes › Idioma* (automático, español o inglés). Las IAs responden en el mismo idioma.
+- **Apoyar el proyecto:** botón en *Ajustes* y comando *Arkon: Apoyar el proyecto* (GitHub Sponsors).
+
 ## 4.5.0
 - **Skills desde GitHub:** `/skill https://github.com/…` (o *Ajustes › Skills › Desde GitHub*). Antes de instalar avisa si la skill trae scripts. Las skills de Arkon también se enlazan en Claude Code y Codex para usarlas fuera de Arkon.
 - **Conectores MCP:** se agregan una vez (Playwright, Context7, GitHub, Archivos, Memoria o cualquier otro) y quedan configurados en Claude Code y en Codex. Arkon respeta la configuración que ya tenías y guarda una copia de seguridad.

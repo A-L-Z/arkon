@@ -9,6 +9,11 @@ elif echo "$in" | grep -q "REVISIÓN VISUAL"; then
   echo "visual $*" >> /tmp/t7_visual
   if echo "$in" | grep -q "Desborde horizontal"; then sed -i 's/width:900px/max-width:100%/' index.html; msg="Arreglé el desborde de la caja roja en móvil.";
   else msg="VISUAL OK"; fi
+elif echo "$in" | grep -q "PAGINA CONTACTO"; then
+  sleep 1; mkdir -p src; echo "export const contacto = 'hola@ejemplo.com';" > src/contacto.js; echo "pwd=$(pwd)" >> /tmp/t7_par_pwd
+  msg="**Hecho** página de contacto"
+elif echo "$in" | grep -q "LENTA PARALELA"; then
+  sleep 30; msg="lenta"
 elif echo "$in" | grep -q "caja roja"; then
   cat > index.html <<'HTML'
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font-family:sans-serif}.caja{width:900px;background:#c33;color:#fff;padding:20px;box-sizing:border-box}</style></head>

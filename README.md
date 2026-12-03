@@ -1,6 +1,6 @@
 # Arkon
 
-Agente de desarrollo para VS Code, en español. Describes lo que quieres y **Claude** analiza y planifica. **Codex** implementa, con la ayuda de **Grok** en las tareas pequeñas. Tú revisas cada cambio en el editor y lo subes a GitHub sin salir del chat.
+Agente de desarrollo para VS Code, en español e inglés. Describes lo que quieres y **Claude** analiza y planifica. **Codex** implementa, con la ayuda de **Grok** en las tareas pequeñas. Tú revisas cada cambio en el editor y lo subes a GitHub sin salir del chat.
 
 Arkon no trae cuentas ni claves propias. Cada persona usa sus propias cuentas de Claude Code y Codex, y todo se procesa en su computadora.
 
@@ -42,13 +42,25 @@ Al abrir Arkon por primera vez, un asistente revisa todo lo anterior y te ayuda 
 
 **Dictado por voz.** En el editor Arkon pulsas el micrófono, hablas y vuelves a pulsar: el texto aparece en el chat. Se transcribe en tu computadora con Whisper (la primera vez descarga el modelo, 57 MB, con tu permiso). En VS Code normal se usa el dictado del propio editor.
 
-**Ojos: revisión visual.** Cuando un cambio afecta a lo que se ve, Arkon abre el proyecto en un navegador invisible (tu Chrome, Chromium, Edge o Brave), toma capturas en escritorio y móvil, y anota los errores de JavaScript, de consola y de red, además de los desbordes horizontales. Las capturas aparecen en el chat, con *Antes* y *Después*, y Codex las revisa para corregir lo que se vea mal. Si adjuntas una imagen de referencia, Codex compara el resultado con ella. Usa `/ver` para mirar el proyecto en cualquier momento, o `/ver http://localhost:3000` para una dirección concreta. Necesita que el proyecto esté corriendo (`/run`) o que tenga un `index.html`.
+**Ojos: revisión visual.** Cuando un cambio afecta a lo que se ve, Arkon abre el proyecto en un navegador invisible (tu Chrome, Chromium, Edge o Brave), toma capturas en escritorio, tableta y móvil, y anota los errores de JavaScript, de consola y de red, además de los desbordes horizontales. Las capturas aparecen en el chat, con *Antes* y *Después*, y Codex las revisa para corregir lo que se vea mal. Si adjuntas una imagen de referencia, Codex compara el resultado con ella. Usa `/ver` para mirar el proyecto en cualquier momento, o `/ver http://localhost:3000` para una dirección concreta. Necesita que el proyecto esté corriendo (`/run`) o que tenga un `index.html`. En programas de terminal (Python, Node, Go, Rust), `/ver` los ejecuta unos segundos, muestra su salida y detecta errores para que la IA los corrija.
 
 **Compatible con Claude Code y Codex.** Instala skills desde GitHub con `/skill <dirección>` y úsalas con Claude, Codex y Grok. Agrega conectores MCP una sola vez (`/conector`) y quedan configurados en Claude Code y en Codex. Las skills, comandos y conectores de tus plugins de Claude Code también funcionan con las otras IAs. Tus `/comandos` de Claude Code y prompts de Codex aparecen en el chat.
 
 **IAs locales y modo privado.** Arkon detecta Ollama y LM Studio, descarga modelos con un botón y puede planear y responder con ellos. En modo privado todo se hace en tu computadora. También admite tus propias claves de OpenRouter, Gemini y DeepSeek, guardadas cifradas.
 
 **Funciones de editor.** Autocompletado con Tab usando un modelo local, edición en línea con `Ctrl+Alt+K` y revisión de código con `/pr`.
+
+**Tareas en paralelo.** `/paralelo <tarea>` pone a Codex a trabajar en una copia aparte del proyecto (su propia rama de Git) mientras sigues usando el chat. Al terminar ves qué archivos cambió y decides: *Aplicar al proyecto* (los cambios entran a la revisión normal y se pueden deshacer) o *Descartar*. Hasta 3 a la vez.
+
+**Búsqueda en el código.** `/buscar <qué>` encuentra funciones, clases y fragmentos por significado con un índice local que se actualiza solo. Si Ollama tiene un modelo de embeddings (por ejemplo `nomic-embed-text`), la búsqueda es semántica. El mismo índice elige el código que recibe Claude al planear.
+
+**Consumo por IA.** En *Ajustes › Consumo* ves cuántas veces trabajó cada IA hoy y en los últimos 7 días, con los tokens cuando la herramienta los informa.
+
+**Recuperación.** Si el editor se cierra a mitad de una tarea, al volver Arkon te avisa y te deja reintentarla.
+
+**Actualizaciones.** Arkon avisa cuando hay una versión nueva y se actualiza con un clic. Cada descarga se comprueba con su huella SHA-256.
+
+**Idioma.** La interfaz y las respuestas de las IAs pueden estar en español o en inglés (*Ajustes › Idioma*).
 
 **Cola de tareas.** Mientras Arkon trabaja puedes seguir escribiendo. Cada mensaje nuevo espera su turno, y puedes reordenar, quitar o pausar la cola.
 
@@ -61,6 +73,12 @@ Al abrir Arkon por primera vez, un asistente revisa todo lo anterior y te ayuda 
 | `/explica`, `/ask` | Responde en el chat sin modificar archivos |
 | `/commit` | Hace commit y push a GitHub |
 | `/run` | Arranca el proyecto |
+| `/ver [dirección]` | Capturas y errores del navegador; salida de programas de terminal |
+| `/buscar <qué>` | Busca en el código por significado |
+| `/paralelo <tarea>` | Hace la tarea en una copia aparte mientras sigues trabajando |
+| `/pr [número]` | Revisión de código de la rama o de un pull request |
+| `/skill <dirección>` | Instala una skill desde GitHub |
+| `/conector` | Agrega un conector MCP para Claude Code y Codex |
 | `/deshacer` | Deshace los últimos cambios |
 | `/nuevo` | Empieza una conversación nueva |
 | `/ayuda` | Muestra la lista de comandos |
@@ -107,6 +125,10 @@ Más detalles en [SECURITY.md](SECURITY.md).
 ## Configuración
 
 Todos los ajustes están en *Configuración › Extensiones › Arkon* (`duoAI.*`). Los más usados se cambian desde el propio panel, en *Ajustes*.
+
+## Apoyar el proyecto
+
+Arkon es gratis y de código abierto. Si te ahorra tiempo, puedes apoyarlo en [GitHub Sponsors](https://github.com/sponsors/A-L-Z) o con el botón *Apoyar* en *Ajustes*.
 
 ## Licencia
 

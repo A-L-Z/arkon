@@ -1,5 +1,5 @@
 'use strict';
-const {vscode, fs, os, cfg, redact} = require('../shared');
+const {vscode, fs, os, cfg, redact, lang, i18n} = require('../shared');
 const llm = require('../../lib/llm');
 
 const G = vscode.ConfigurationTarget.Global;
@@ -48,7 +48,8 @@ class ModelsFeature {
     const ac = new AbortController();
     this.brainAbort = ac;
     try {
-      const r = await llm.chat({provider, model, key, system, prompt: redact(prompt + extra).text, cfg: this.llmCfg(), signal: ac.signal, timeoutMs: cfg().get('claudeTimeoutMinutes', 10) * 60000});
+      const r = await llm.chat({provider, model, key, system, prompt: redact(prompt + extra + (prompt.includes('LANGUAGE: the user reads English') ? '' : i18n.replyInstruction(lang()))).text, cfg: this.llmCfg(), signal: ac.signal, timeoutMs: cfg().get('claudeTimeoutMinutes', 10) * 60000});
+      this.logUsage(llm.PROVIDERS[provider].label, {tokens: r.tokens || 0});
       if (!r.text) throw new Error(llm.PROVIDERS[provider].label + ' devolvió una respuesta vacía.');
       return {text: r.text, tokens: 0, cost: 0, provider: llm.PROVIDERS[provider].label + ' · ' + model, apiTokens: r.tokens};
     } catch (e) {

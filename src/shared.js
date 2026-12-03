@@ -1,6 +1,14 @@
 'use strict';
 // Dependencias y utilidades compartidas por todos los módulos de Arkon.
-const vscode = require('vscode');
+const vscodeRaw = require('vscode');
+const i18n = require('../lib/i18n');
+// Idioma: la API del editor que usan los módulos de Arkon traduce sus diálogos cuando la interfaz está en inglés.
+const lang = () => i18n.resolveLang(vscodeRaw.workspace.getConfiguration('duoAI').get('language', 'auto'), vscodeRaw.env.language);
+const translate = i18n.makeTranslator(i18n.dict());
+const t = s => lang() === 'en' ? translate(s) : s;
+const win = Object.create(vscodeRaw.window);
+i18n.patchWindow(win, t, vscodeRaw.window);
+const vscode = Object.create(vscodeRaw, {window: {value: win, enumerable: true}});
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -11,7 +19,8 @@ const {Checkpoints} = require('../lib/checkpoint');
 
 const VERSION = require('../package.json').version;
 const BASE_SCHEME = 'arkon-base';
-const COMMAND_HELP = 'Comandos rápidos:\n/fix [detalle] — arregla los errores del panel de Problemas\n/test — ejecuta las pruebas o la compilación ahora\n/explica [tema] — explica algo del proyecto en el chat\n/commit — commit y subir a GitHub\n/run — arranca el proyecto\n/skill [dirección] — instala una skill desde GitHub (sin dirección abre las skills)\n/conector — agrega un conector MCP para Claude Code y Codex\n/pr [número] — revisión de código de la rama actual o de un pull request\n/ver [url] — capturas de cómo se ve (escritorio y móvil) y errores del navegador\n/deshacer — deshace los últimos cambios\n/nuevo — nueva conversación\n/ask [pregunta] — pregunta sin modificar archivos';
+const COMMAND_HELP_EN = 'Quick commands:\n/fix [details] — fix the errors in the Problems panel\n/test — run the tests or the build now\n/explica [topic] — explain something about the project in the chat\n/commit — commit and push to GitHub\n/run — start the project\n/skill [address] — install a skill from GitHub (without an address, opens the skills)\n/conector — add an MCP connector for Claude Code and Codex\n/buscar <what> — search the code by meaning (functions, classes and snippets)\n/paralelo <task> — Codex does it in a separate copy while you keep working\n/pr [number] — code review of the current branch or a pull request\n/ver [url] — screenshots (desktop, tablet and mobile) and browser errors; for terminal programs, their output\n/deshacer — undo the latest changes\n/nuevo — new conversation\n/ask [question] — ask without changing files';
+const COMMAND_HELP = 'Comandos rápidos:\n/fix [detalle] — arregla los errores del panel de Problemas\n/test — ejecuta las pruebas o la compilación ahora\n/explica [tema] — explica algo del proyecto en el chat\n/commit — commit y subir a GitHub\n/run — arranca el proyecto\n/skill [dirección] — instala una skill desde GitHub (sin dirección abre las skills)\n/conector — agrega un conector MCP para Claude Code y Codex\n/buscar <qué> — busca en el código por significado (funciones, clases y fragmentos)\n/paralelo <tarea> — Codex la hace en una copia aparte mientras sigues trabajando\n/pr [número] — revisión de código de la rama actual o de un pull request\n/ver [url] — capturas (escritorio, tableta y móvil) y errores del navegador; en programas de terminal, su salida\n/deshacer — deshace los últimos cambios\n/nuevo — nueva conversación\n/ask [pregunta] — pregunta sin modificar archivos';
 const cfg = () => vscode.workspace.getConfiguration('duoAI');
 
 // Decoraciones en el editor (se crean una sola vez)
@@ -32,7 +41,7 @@ const deco = {
 };
 
 module.exports = {
-  vscode, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE_SCHEME, COMMAND_HELP, cfg, deco,
+  vscode, vscodeRaw, lang, t, i18n, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE_SCHEME, COMMAND_HELP, COMMAND_HELP_EN, cfg, deco,
   ...util,
   skillsLib: require('../lib/skills'), gitLib: require('../lib/git'), router: require('../lib/router'),
   redact: require('../lib/secrets').redact, mentionsLib: require('../lib/mentions'), serversLib: require('../lib/servers'),

@@ -1,5 +1,5 @@
 'use strict';
-const {vscode, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE_SCHEME, COMMAND_HELP, cfg, deco,
+const {vscode, lang, COMMAND_HELP_EN, i18n, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE_SCHEME, COMMAND_HELP, cfg, deco,
   stripAnsi, buildEnv, killTree, runProcess, isUnknownOption, compactNumber, slug,
   skillsLib, gitLib, router, redact, mentionsLib, serversLib, verifyLib, errorsLib, setupLib, commitMsg, agentsLib, docsLib, voiceLib, isArkonEditor} = require('../shared');
 
@@ -22,6 +22,7 @@ class FlowFeature {
     if (this.state !== 'idle') { this.notice('Hay una tarea en curso o un plan pendiente. Termínala antes de enviar otra.'); return; }
     if (!this.contextText) this.refreshContext(false);
     if (this.attachments.some(a => a.reading)) { vscode.window.showInformationMessage('Arkon: espera a que terminen de leerse los documentos adjuntos.'); return; }
+    this.currentTask = text;
     const attached = this.attachments.splice(0);
     const images = attached.filter(a => (a.kind || 'image') === 'image');
     const docs = attached.filter(a => a.kind === 'doc');
@@ -39,12 +40,14 @@ class FlowFeature {
       else if (['commit', 'github', 'subir'].includes(name)) { await this.gitForm(); return; }
       else if (['run', 'correr', 'ejecutar'].includes(name)) { await this.runServers(); return; }
       else if (['ver', 'mira', 'vista', 'captura', 'see'].includes(name)) { await this.eyesLook(arg); return; }
+      else if (['buscar', 'busca', 'search', 'encuentra'].includes(name)) { await this.searchProject(arg); return; }
+      else if (['paralelo', 'paralela', 'parallel', 'bg'].includes(name)) { await this.runParallel(arg); return; }
       else if (['pr', 'revisa-pr', 'review'].includes(name)) { await this.reviewPR(arg, true); return; }
       else if (['skill', 'skills'].includes(name)) { if (arg) await this.skillFromGit(arg); else this.showView('skills'); return; }
       else if (['conector', 'conectores', 'mcp'].includes(name)) { await this.connectorAdd(''); return; }
       else if (['deshacer', 'undo'].includes(name)) text = 'deshaz';
       else if (['nuevo', 'clear', 'limpiar'].includes(name)) { this.messages.pop(); await this.clearHistory(); return; }
-      else if (['ayuda', 'help', 'comandos'].includes(name)) { this.add('system', COMMAND_HELP); return; }
+      else if (['ayuda', 'help', 'comandos'].includes(name)) { this.add('system', lang() === 'en' ? COMMAND_HELP_EN : COMMAND_HELP); return; }
       else {
         const cc = this.expandCustomCommand(name, arg);
         if (cc) { this.add('system', 'Comando /' + cc.name + ' (' + cc.source + ')', {kind: 'route'}); text = cc.text; }
@@ -223,7 +226,7 @@ class FlowFeature {
           job.mentionsText ? 'CONTEXTO INDICADO POR EL USUARIO:\n' + job.mentionsText : '',
           memory ? 'MEMORIA DEL PROYECTO:\n' + memory : '',
           'PREGUNTA:\n' + job.task
-        ].filter(Boolean).join('\n\n')).text;
+        ].filter(Boolean).join('\n\n') + i18n.replyInstruction(lang())).text;
         const extraArgs = [];
         const local = this.codexLocalArgs();
         const model = c.get('codexModel', ''); if (model && !local.length) extraArgs.push('-m', model);
@@ -293,7 +296,7 @@ class FlowFeature {
     const memory = ctx.memoryForPrompt(this.memoryFile, 1200);
     const summary = this.contextText.slice(0, Math.floor(budget * 0.45));
     // Si el usuario mencionó contexto con @, no se busca más código: ya sabe dónde mirar.
-    const snippets = readFiles || mentionsText ? {text: '', files: []} : ctx.relevantSnippets(this.project, originalTask || request, Math.max(0, budget - summary.length - memory.length));
+    const snippets = readFiles || mentionsText ? {text: '', files: []} : this.indexSnippets(originalTask || request, Math.max(0, budget - summary.length - memory.length));
     const skills = this.enabledSkills();
     const parts = [];
     parts.push('Formato de respuesta (Markdown, en español, sin texto antes ni después):\n## Resumen\n1–2 frases.\n## Archivos\n- `ruta/relativa` — crear | modificar | eliminar: qué cambia\n## Pasos\n1. Acción concreta: archivo, función y qué escribir.\n## Comandos\n- Comandos a ejecutar (instalar dependencias, pruebas). "Ninguno" si no aplica.\n' +
@@ -357,6 +360,7 @@ class FlowFeature {
    * Si la versión instalada no reconoce alguna opción, se reintenta sin ella.
    */
   async callClaude(prompt, modelOverride, opts = {}) {
+    prompt += i18n.replyInstruction(lang());
     if (this.brain !== 'claude') return this.brainCall(prompt, opts);
     const c = cfg();
     const model = modelOverride || c.get('claudeModel', 'sonnet');

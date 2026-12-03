@@ -1,6 +1,6 @@
 'use strict';
 // Funciones de editor: autocompletado con Tab (modelo local) y edición en línea sobre la selección.
-const vscode = require('vscode');
+const {vscode, t} = require('./shared');
 const path = require('path');
 const llm = require('../lib/llm');
 const {isSecretFile} = require('../lib/mentions');
@@ -37,7 +37,7 @@ function createAutocomplete(context) {
     if (mode === 'off') { status.hide(); return; }
     const m = pickCompletionModel(models && models.models);
     status.text = m ? '$(sparkle) Tab' : '$(circle-slash) Tab';
-    status.tooltip = m ? 'Autocompletado de Arkon con ' + m + ' (local). Clic para apagarlo.' : 'Autocompletado de Arkon: abre Ollama y descarga un modelo "coder" (p. ej. qwen2.5-coder:1.5b).';
+    status.tooltip = t(m ? 'Autocompletado de Arkon con ' + m + ' (local). Clic para apagarlo.' : 'Autocompletado de Arkon: abre Ollama y descarga un modelo "coder" (p. ej. qwen2.5-coder:1.5b).');
     if (models) status.show();
   };
   const refresh = async (force) => {

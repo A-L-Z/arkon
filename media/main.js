@@ -9,6 +9,9 @@
 
   // ---------- íconos lineales (monocromos, heredan el color del texto) ----------
   const ICONS = {
+    search: '<svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>',
+    terminal: '<svg viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11z"/><path d="m5 6.5 2 1.5-2 1.5M8.5 10h2.5"/></svg>',
+    heart: '<svg viewBox="0 0 16 16"><path d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 4.6a3 3 0 0 1 6 1.6C14 10 8 13.5 8 13.5Z"/></svg>',
     eye: '<svg viewBox="0 0 16 16"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></svg>',
     arrowUp: '<svg viewBox="0 0 16 16"><path d="M8 13V3.5M3.75 7.5 8 3.25l4.25 4.25"/></svg>',
     stop: '<svg viewBox="0 0 16 16"><rect x="4.25" y="4.25" width="7.5" height="7.5" rx="1" fill="currentColor" stroke="none"/></svg>',
@@ -74,6 +77,71 @@
       toolBtn('external', '', () => post('serverOpen', {url: clean, where: 'external'}), 'Abrir en el navegador'));
     return chip;
   }
+  // ---------- idioma ----------
+  // La interfaz está escrita en español; en inglés se traduce lo visible con el diccionario que envía la
+  // extensión. Nunca se traduce lo que escriben el usuario o las IAs (bloques .md, burbujas, código, salidas).
+  let T = null;
+  const RAW_SEL = '.md, .bubble, pre, code, script, style, .term-out, .par-task, .par-result, .vista-fix, .sres-pre, .mention-path, [data-raw]';
+  const SPANISH = /[áéíóúñ¿¡ÁÉÍÓÚÑ]|\b(el|la|los|las|de|del|que|con|para|una?|sin|se|no|en|tu|tus|al|está|hay|ya|es|y)\b/i;
+  const NUM = {modelo: 'model', modelos: 'models', resultado: 'result', resultados: 'results', archivo: 'file', archivos: 'files', problema: 'issue', problemas: 'issues', errores: 'errors', comando: 'command', comandos: 'commands', usos: 'uses', subtarea: 'subtask', subtareas: 'subtasks', tarea: 'task', tareas: 'tasks', minutos: 'minutes', segundos: 'seconds', líneas: 'lines', línea: 'line', cambios: 'changes', intentos: 'attempts', skills: 'skills', conectores: 'connectors', plugins: 'plugins'};
+  const NUM_RE = new RegExp('\\b(\\d+) (' + Object.keys(NUM).join('|') + ')(?![\\p{L}])', 'giu');
+  function makeT(d) {
+    const frags = Object.keys(d).filter(k => k.length >= 6 || /\s/.test(k)).sort((a, b) => b.length - a.length);
+    const isL = ch => !!ch && /[\p{L}\p{N}]/u.test(ch);
+    const cache = new Map();
+    return s => {
+      const core = s.trim();
+      if (!core) return s;
+      if (cache.has(s)) return cache.get(s);
+      let out = s;
+      if (Object.prototype.hasOwnProperty.call(d, core)) out = s.replace(core, d[core]);
+      else if (SPANISH.test(core) || NUM_RE.test(core)) {
+        NUM_RE.lastIndex = 0;
+        out = out.replace(NUM_RE, (m, n, w) => n + ' ' + NUM[w.toLowerCase()]);
+        for (const k of frags) {
+          let i = out.indexOf(k); if (i < 0) continue;
+          let res = '', last = 0;
+          while (i >= 0) {
+            const okB = !isL(k[0]) || !isL(out[i - 1]), okA = !isL(k[k.length - 1]) || !isL(out[i + k.length]);
+            if (okB && okA) { res += out.slice(last, i) + d[k]; last = i + k.length; }
+            i = out.indexOf(k, i + k.length);
+          }
+          if (last) out = res + out.slice(last);
+        }
+      }
+      if (cache.size > 4000) cache.clear();
+      cache.set(s, out);
+      return out;
+    };
+  }
+  function translateTree(root) {
+    if (!T || !root) return;
+    if (root.nodeType === 3) { const p = root.parentElement; if (p && !p.closest(RAW_SEL)) { const v = T(root.data); if (v !== root.data) root.data = v; } return; }
+    if (root.nodeType !== 1 || root.closest(RAW_SEL)) return;
+    for (const a of ['title', 'placeholder', 'aria-label']) { const v = root.getAttribute(a); if (v) { const tv = T(v); if (tv !== v) root.setAttribute(a, tv); } }
+    if (root.tagName === 'OPTION') { const tv = T(root.textContent); if (tv !== root.textContent) root.textContent = tv; return; }
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {acceptNode: n => n.nodeType === 1 && n.matches(RAW_SEL) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
+    let n;
+    while ((n = walker.nextNode())) {
+      if (n.nodeType === 3) { const v = T(n.data); if (v !== n.data) n.data = v; }
+      else for (const a of ['title', 'placeholder', 'aria-label']) { const v = n.getAttribute(a); if (v) { const tv = T(v); if (tv !== v) n.setAttribute(a, tv); } }
+    }
+  }
+  const i18nObserver = new MutationObserver(list => {
+    if (!T) return;
+    for (const m of list) {
+      if (m.type === 'childList') m.addedNodes.forEach(translateTree);
+      else if (m.type === 'attributes') { const v = m.target.getAttribute(m.attributeName); if (v && !m.target.closest(RAW_SEL)) { const tv = T(v); if (tv !== v) m.target.setAttribute(m.attributeName, tv); } }
+      else if (m.type === 'characterData') translateTree(m.target);
+    }
+  });
+  function setLanguage(lang, dict) {
+    T = lang === 'en' && dict ? makeT(dict) : null;
+    document.documentElement.lang = lang === 'en' ? 'en' : 'es';
+    i18nObserver.disconnect();
+    if (T) { translateTree(document.body); i18nObserver.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'], characterData: true}); }
+  }
+
   function inline(parent, text) {
     String(text).split(INLINE).forEach(part => {
       if (!part) return;
@@ -265,6 +333,8 @@
     {value: '/commit', label: '/commit', detail: 'Commit y subir a GitHub'},
     {value: '/run', label: '/run', detail: 'Arranca el proyecto'},
     {value: '/ver', label: '/ver', detail: 'Capturas de cómo se ve y errores del navegador'},
+    {value: '/buscar ', label: '/buscar', detail: 'Busca en el código por significado'},
+    {value: '/paralelo ', label: '/paralelo', detail: 'Tarea en paralelo en una copia aparte'},
     {value: '/pr', label: '/pr', detail: 'Revisión de código de la rama o de un PR'},
     {value: '/skill ', label: '/skill', detail: 'Instala una skill desde GitHub'},
     {value: '/conector', label: '/conector', detail: 'Conector MCP para Claude Code y Codex'},
@@ -605,6 +675,80 @@
   }
 
   // ---------- tarjeta de Git ----------
+  // ---------- ojos para programas de terminal ----------
+  function terminalCard(m) {
+    const bad = !m.ok;
+    const c = el('div', 'card vista salida' + (bad ? ' fail' : ' ok'));
+    const h = el('div', 'card-head');
+    const st = m.timedOut ? 'Sigue corriendo (se detuvo a los ' + Math.round(m.ms / 1000) + ' s)' : bad ? (m.issues.length ? m.issues.length + (m.issues.length === 1 ? ' error' : ' errores') : 'Falló') : 'Terminó bien';
+    h.append(icon('terminal'), el('span', 'card-title', m.command), el('span', 'vista-status', st));
+    c.append(h);
+    const pre = el('pre', 'term-out', String(m.output || '(sin salida)').split('\n').slice(-40).join('\n'));
+    c.append(pre);
+    if (m.issues && m.issues.length) {
+      const list = el('div', 'filelist');
+      for (const i of m.issues) { const row = el('div', 'vrow vista-issue'); row.append(el('span', 'vkind', 'Error'), el('span', 'vlabel', i.text)); list.append(row); }
+      c.append(list);
+    }
+    const foot = el('div', 'card-foot'); const row = el('div', 'actions-row');
+    if (bad && snap.state === 'idle') row.append(button('Que la IA lo corrija', 'btn primary', () => post('terminalFix', {msgId: m.id})));
+    row.append(button('Volver a ejecutar', 'btn', () => post('terminalRerun', {})));
+    foot.append(row); c.append(foot);
+    return c;
+  }
+
+  // ---------- búsqueda en el proyecto ----------
+  function searchCard(m) {
+    const c = el('div', 'card busqueda');
+    const h = el('div', 'card-head');
+    h.append(icon('search'), el('span', 'card-title', 'Búsqueda: ' + m.query), el('span', 'vista-status', (m.results || []).length + ((m.results || []).length === 1 ? ' resultado' : ' resultados') + (m.semantic ? ' · semántica' : '')));
+    c.append(h);
+    const list = el('div', 'searchlist');
+    if (!(m.results || []).length) list.append(el('div', 'muted pad', 'Sin resultados. Prueba con otras palabras o con el nombre de una función.'));
+    for (const r of m.results || []) {
+      const item = el('button', 'sres');
+      item.title = 'Abrir ' + r.file + ':' + r.start;
+      const top = el('div', 'sres-head');
+      top.append(el('span', 'sres-file', r.file + ':' + r.start), r.symbol ? el('span', 'sres-sym', r.symbol) : el('span'));
+      const pre = el('pre', 'sres-pre', (r.preview || '').split('\n').map(l => l.replace(/^\d+\| /, '')).join('\n'));
+      item.append(top, pre);
+      item.addEventListener('click', () => post('openAt', {path: r.file, line: r.start}));
+      list.append(item);
+    }
+    c.append(list);
+    if (m.stats) c.append(el('div', 'muted small pad', 'Índice local: ' + m.stats.files + ' archivos, ' + m.stats.symbols + ' funciones y clases. ' + (m.semantic ? '' : 'Para búsqueda semántica, descarga un modelo de embeddings en Ollama (p. ej. nomic-embed-text).')));
+    return c;
+  }
+
+  // ---------- tareas en paralelo ----------
+  const PAR_STATUS = {running: 'Trabajando…', done: 'Lista para revisar', error: 'Falló', applied: 'Aplicada al proyecto', discarded: 'Descartada', stopped: 'Detenida'};
+  function parallelCard(m) {
+    const c = el('div', 'card paralela ' + m.status);
+    const h = el('div', 'card-head');
+    h.append(icon(m.status === 'running' ? 'dot' : m.status === 'done' || m.status === 'applied' ? 'check' : 'dot'), el('span', 'card-title', 'En paralelo'), el('span', 'vista-status', PAR_STATUS[m.status] || m.status));
+    c.append(h);
+    c.append(el('div', 'par-task', m.task));
+    if (m.status === 'running') {
+      const secs = Math.max(0, Math.round((Date.now() - (m.started || Date.now())) / 1000));
+      c.append(el('div', 'muted small par-note', 'Codex trabaja en una copia aparte (rama ' + m.branch + '). Puedes seguir usando el chat.' + (m.dirty ? ' Parte del último commit: tus cambios sin guardar en Git no están en esa copia.' : '') + ' · ' + (secs >= 60 ? Math.floor(secs / 60) + ' min' : secs + ' s')));
+    }
+    if (m.files && m.files.length && ['done', 'applied'].includes(m.status)) {
+      const list = el('div', 'filelist');
+      for (const f of m.files.slice(0, 20)) { const r = el('div', 'vrow'); r.append(el('span', 'vkind', {A: 'nuevo', M: 'cambio', D: 'borrado', R: 'movido'}[f.status] || f.status), el('span', 'vlabel', f.path)); list.append(r); }
+      if (m.files.length > 20) list.append(el('div', 'muted small pad', '… y ' + (m.files.length - 20) + ' más'));
+      c.append(list);
+    }
+    if (m.status === 'done' && m.files && !m.files.length) c.append(el('div', 'muted small par-note', 'No cambió archivos.'));
+    if (m.result && m.status !== 'running') { const res = el('div', 'par-result'); inline(res, m.result.slice(0, 1200)); c.append(res); }
+    if (m.error) c.append(el('div', 'par-error', m.error));
+    const row = el('div', 'actions-row');
+    if (m.status === 'running') row.append(button('Detener', 'btn ghost', () => post('parallelStop', {msgId: m.id})));
+    if (m.status === 'done' && m.files && m.files.length) row.append(button('Aplicar al proyecto', 'btn primary', () => post('parallelApply', {msgId: m.id})), button('Ver cambios', 'btn', () => post('parallelDiff', {msgId: m.id})));
+    if (['done', 'error', 'stopped'].includes(m.status)) row.append(button('Descartar', 'btn ghost', () => post('parallelDiscard', {msgId: m.id})));
+    if (row.childNodes.length) { const foot = el('div', 'card-foot'); foot.append(row); c.append(foot); }
+    return c;
+  }
+
   function gitCard(m) {
     const c = el('div', 'card git');
     const h = el('div', 'card-head');
@@ -900,8 +1044,19 @@
     else st.append(el('div', 'muted small', 'Comprueba que Claude, Codex, Git y Node estén instalados y configurados en esta computadora.'));
     p.append(st);
 
+    // Idioma
+    const lg = el('div', 'prow langrow'); const lgt = el('div', 'ptext');
+    lgt.append(el('div', 'ptitle', 'Idioma · Language'), el('div', 'muted', 'Interfaz y respuestas de las IAs · Interface and AI replies'));
+    const lgl = el('label', 'picker boxed'); const lgs = el('select');
+    [['auto', 'Automático · Auto'], ['es', 'Español'], ['en', 'English']].forEach(([v, l]) => { const o = el('option', null, l); o.value = v; lgs.append(o); });
+    lgs.value = d.langSetting || 'auto';
+    lgs.dataset.raw = '1';
+    lgs.addEventListener('change', () => post('setLanguage', {value: lgs.value}));
+    lgl.append(lgs, icon('chevron')); lg.append(lgt, lgl); lg.dataset.raw = '1';
+    p.append(lg);
+
     // Consumo
-    const use = section('Consumo de hoy');
+    const use = section('Consumo');
     const grid = el('div', 'kv');
     const kv = (k, v) => { grid.append(el('span', 'k', k), el('span', 'v', v)); };
     const usedTok = d.usage && d.usage.tokens || 0;
@@ -909,6 +1064,26 @@
     kv('Planes', String(d.usage && d.usage.plans || 0));
     if (d.usage && d.usage.cost) kv('Costo estimado', '$' + d.usage.cost.toFixed(3));
     use.append(grid);
+    // Por IA: hoy y 7 días, con barras de actividad diaria
+    const ul = d.usageLog;
+    if (ul && ul.agents.length) {
+      const tbl = el('div', 'usetable');
+      const hdr = el('div', 'userow head');
+      hdr.append(el('span', 'uname', 'IA'), el('span', 'unum', 'Hoy'), el('span', 'unum', '7 días'), el('span', 'unum', 'Tokens'), el('span', 'uspark', 'Actividad'));
+      tbl.append(hdr);
+      const fmtTok = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n || '—');
+      for (const a of ul.agents) {
+        const row = el('div', 'userow');
+        const spark = el('span', 'uspark');
+        const max = Math.max(1, ...ul.days.map(x => a.daily[x] || 0));
+        for (const day of ul.days) { const b = el('i'); b.style.height = Math.max(2, Math.round((a.daily[day] || 0) / max * 16)) + 'px'; b.title = day + ': ' + (a.daily[day] || 0); if (!a.daily[day]) b.className = 'zero'; spark.append(b); }
+        const mins = Math.round(a.week.ms / 60000);
+        row.append(el('span', 'uname', a.name), el('span', 'unum', String(a.today.runs)), el('span', 'unum', String(a.week.runs)), el('span', 'unum', fmtTok(a.week.tokens)), spark);
+        row.title = a.name + ': ' + a.week.runs + ' usos en 7 días' + (mins ? ' · ' + mins + ' min trabajando' : '') + (a.week.cost ? ' · $' + a.week.cost.toFixed(2) + ' estimado' : '');
+        tbl.append(row);
+      }
+      use.append(tbl, el('div', 'muted small', 'Usos = veces que cada IA trabajó. Los tokens solo aparecen cuando la herramienta los informa. Todo se cuenta en tu computadora.'));
+    }
     if (d.budget) {
       const bar = el('div', 'meter'); const fill = el('div', 'meter-fill');
       const pct = Math.min(100, Math.round(usedTok / d.budget * 100));
@@ -1201,10 +1376,20 @@
     const tt = el('div', 'ptools');
     tt.append(button('Probar Claude y Codex', 'btn', () => post('testConnection')),
       button('Diagnóstico', 'btn ghost', () => post('diagnose')),
+      button('Buscar actualizaciones', 'btn ghost', () => post('checkUpdates')),
       button('Todos los ajustes', 'btn ghost', () => post('openSettings')));
     tl.append(tt);
     tl.append(el('div', 'muted small', 'Arkon ' + (d.version || '')));
     p.append(tl);
+
+    // Apoyar el proyecto
+    const dn = el('div', 'donate');
+    const dt = el('div', 'ptext');
+    dt.append(el('div', 'ptitle', 'Arkon es gratis y de código abierto'), el('div', 'muted', 'Si te ahorra tiempo, puedes apoyar su desarrollo con una donación en GitHub Sponsors.'));
+    const db = button('Apoyar', 'btn', () => post('donate'));
+    db.prepend(icon('heart'));
+    dn.append(dt, db);
+    p.append(dn);
   }
 
   // ---------- servidores ----------
@@ -1328,6 +1513,16 @@
         wrap.append(errorCard(m));
       } else if (m.role === 'verify') {
         wrap.append(verifyCard(m));
+      } else if (m.role === 'system' && m.kind === 'interrupted') {
+        inline(wrap, m.text);
+        wrap.classList.add('route');
+        if (m.retry && snap.state === 'idle') { const r = el('div', 'actions-row'); r.append(button('Reintentar la tarea', 'btn primary', () => post('retryInterrupted', {msgId: m.id})), button('Ver la tarea', 'btn ghost', () => { $('input').value = m.retry; $('input').focus(); })); wrap.append(r); }
+      } else if (m.role === 'salida') {
+        wrap.append(terminalCard(m));
+      } else if (m.role === 'busqueda') {
+        wrap.append(searchCard(m));
+      } else if (m.role === 'paralela') {
+        wrap.append(parallelCard(m));
       } else if (m.role === 'vista') {
         wrap.append(vistaCard(m));
       } else if (m.role === 'git') {
@@ -1343,6 +1538,7 @@
   }
 
   window.addEventListener('message', e => {
+    if (e.data && e.data.type === 'i18n') { const was = !!T; setLanguage(e.data.lang, e.data.dict); if (was && !T) location.reload(); return; }
     const d = e.data || {};
     if (d.type === 'snapshot') { snap = d; render(false); }
     else if (d.type === 'progress') { snap.progress = d.text; $('activitydetail').textContent = d.text || ''; }

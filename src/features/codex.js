@@ -1,5 +1,5 @@
 'use strict';
-const {vscode, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE_SCHEME, COMMAND_HELP, cfg, deco,
+const {vscode, lang, i18n, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE_SCHEME, COMMAND_HELP, cfg, deco,
   stripAnsi, buildEnv, killTree, runProcess, isUnknownOption, compactNumber, slug,
   skillsLib, gitLib, router, redact, mentionsLib, serversLib, verifyLib, errorsLib, setupLib, commitMsg, agentsLib, docsLib, voiceLib, isArkonEditor} = require('../shared');
 
@@ -9,7 +9,8 @@ class CodexFeature {
     const mode = this.accessMode;
     const memory = ctx.memoryForPrompt(this.memoryFile, 900);
     const lines = [];
-    lines.push('Eres el implementador de Arkon. Directorio de trabajo: ' + this.project);
+    lines.push('Eres el implementador de Arkon. Directorio de trabajo: ' + (job.cwd || this.project));
+    if (job.cwd) lines.push('Trabajas en una copia aparte del proyecto (tarea en paralelo). Cambia solo archivos dentro de ese directorio.');
     lines.push('TAREA:\n' + job.task);
     if (job.plan) lines.push('PLAN APROBADO (síguelo; si algo no encaja con el código real, adáptalo con criterio y dilo al final):\n' + job.plan);
     if (job.docs && job.docs.length) lines.push('DOCUMENTOS ADJUNTOS por el usuario (léelos desde estas rutas si los necesitas):\n' + job.docs.map(d => '- ' + d.name + ': ' + d.path).join('\n'));
@@ -35,7 +36,7 @@ class CodexFeature {
     lines.push('REGLAS:\n- ' + rules.join('\n- '));
     if (job.visualReview) lines.push('AL TERMINAR: si no cambiaste nada responde solo "VISUAL OK"; si corregiste algo, responde breve en español qué arreglaste.');
     else lines.push('AL TERMINAR responde breve en español, en Markdown: **Hecho** (qué cambiaste), **Comandos** (los que ejecutaste y su resultado), **Pendiente** (si algo falló o falta).');
-    return redact(lines.join('\n\n')).text;
+    return redact(lines.join('\n\n') + i18n.replyInstruction(lang())).text;
   }
 
   parseSessionId(text) {
@@ -60,7 +61,7 @@ class CodexFeature {
     else parts.push('Continúa en el mismo proyecto con esta indicación:\n' + job.task);
     if (job.mentionsText) parts.push('Contexto indicado por el usuario:\n' + job.mentionsText);
     parts.push('Mismas reglas que antes. Al terminar responde breve: **Hecho**, **Comandos**, **Pendiente**.');
-    return redact(parts.join('\n\n')).text;
+    return redact(parts.join('\n\n') + i18n.replyInstruction(lang())).text;
   }
   codexResumeArgs(lastFile, id, prompt) {
     const all = this.codexArgs(lastFile)[0];
@@ -201,7 +202,16 @@ class CodexFeature {
 
   /** Una ejecución de Codex. Devuelve {result, error}. */
   async codexOnce(job, token) {
+    const t0 = Date.now();
+    const out = await this.codexOnceInner(job, token);
+    this.logUsage(this.privateMode ? 'Codex (local)' : 'Codex', {tokens: out.tokens || 0, ms: Date.now() - t0});
+    return out;
+  }
+
+  async codexOnceInner(job, token) {
     const c = cfg();
+    let tokens = 0;
+    const countTokens = s => { const m = /tokens used[:\s]*\n?\s*([\d,.]+)/i.exec(s); if (m) tokens += Number(m[1].replace(/[,.]/g, '')) || 0; };
     const lastFile = path.join(os.tmpdir(), 'arkon-' + crypto.randomBytes(6).toString('hex') + '.md');
     const env = this.accessMode === 'full' ? undefined : buildEnv({npm_config_cache: path.join(os.tmpdir(), 'arkon-npm-cache')});
     let result = '', error = null;
@@ -211,11 +221,12 @@ class CodexFeature {
         const r = await this.spawnTracked(c.get('codexCommand', 'codex'), this.codexResumeArgs(lastFile, job.resumeId, this.buildResumePrompt(job)), c.get('codexTimeoutMinutes', 30) * 60000, process.platform === 'win32' ? this.buildResumePrompt(job) : undefined, env, true);
         if (token !== this.runId) return {result: '', error: null};
         const out = stripAnsi(r.stdout), err = stripAnsi(r.stderr);
+        countTokens(err + '\n' + out);
         if (r.code === 0) {
           let last = '';
           try { last = fs.readFileSync(lastFile, 'utf8').trim(); } catch {}
           this.codexSession = {id: this.parseSessionId(out + '\n' + err) || job.resumeId, at: Date.now(), project: this.project};
-          return {result: last || out.trim(), error: null};
+          return {result: last || out.trim(), error: null, tokens};
         }
         // Si no se pudo retomar, se hace una ejecución normal con todo el contexto
         this.codexSession = null;
@@ -229,6 +240,7 @@ class CodexFeature {
         const r = await this.spawnTracked(c.get('codexCommand', 'codex'), variants[i], c.get('codexTimeoutMinutes', 30) * 60000, this.buildCodexPrompt(job), env, true);
         if (token !== this.runId) return {result: '', error: null};
         const out = stripAnsi(r.stdout), err = stripAnsi(r.stderr);
+        countTokens(err + '\n' + out);
         const sid = this.parseSessionId(out + '\n' + err);
         if (sid) this.codexSession = {id: sid, at: Date.now(), project: this.project};
         if (r.code !== 0 && isUnknownOption(err + out) && i < variants.length - 1) continue;
@@ -242,7 +254,7 @@ class CodexFeature {
       }
     } catch (e) { error = e; }
     finally { try { fs.rmSync(lastFile, {force: true}); } catch {} }
-    return {result, error};
+    return {result, error, tokens};
   }
 
   /** Separa el bloque JSON de subtareas del texto del plan. */
@@ -343,6 +355,14 @@ class CodexFeature {
 
   /** Una ejecución de un agente ayudante (Grok o personalizado). Devuelve {result, error}. */
   async agentOnce(agentId, job, token) {
+    const t0 = Date.now();
+    const out = await this.agentOnceInner(agentId, job, token);
+    const agent = agentsLib.find(cfg(), agentId);
+    this.logUsage(agent ? agent.name : agentId, {tokens: out.tokens || 0, ms: Date.now() - t0});
+    return out;
+  }
+
+  async agentOnceInner(agentId, job, token) {
     const agent = agentsLib.find(cfg(), agentId);
     if (!agent) return {result: '', error: new Error('Agente no configurado: ' + agentId)};
     const prompt = this.buildCodexPrompt(job).replace('Eres el implementador de Arkon.', 'Eres un agente implementador de Arkon. Haz el cambio directamente en los archivos.');
@@ -361,7 +381,7 @@ class CodexFeature {
         if (r.timedOut) return {result: parsed.text, error: new Error('Tiempo agotado.')};
         if (r.code !== 0 || parsed.isError) return {result: '', error: new Error((err || parsed.text || out).slice(-1500) || ('código ' + r.code))};
         if (parsed.tokens) this.agentUsage = (this.agentUsage || 0) + parsed.tokens;
-        return {result: parsed.text, error: null};
+        return {result: parsed.text, error: null, tokens: parsed.tokens || 0};
       }
       return {result: '', error: new Error('No se pudo ejecutar ' + agent.name)};
     } catch (e) {

@@ -2,6 +2,7 @@
 // Barra inferior al estilo de Zed (solo dentro del editor Arkon, que no tiene barra de actividad):
 // a la izquierda los paneles del proyecto y a la derecha la terminal, el chat de Arkon y los ajustes.
 const vscode = require('vscode');
+const {t} = require('./shared');
 
 const ITEMS = [
   {id: 'files', icon: 'files', tip: 'Archivos del proyecto (Ctrl+Shift+E)', cmd: 'workbench.view.explorer', side: 'left'},
@@ -28,11 +29,11 @@ function createZedBar(context) {
 
 function make(it, alignment, priority) {
   const item = vscode.window.createStatusBarItem('arkon.bar.' + it.id, alignment, priority);
-  item.name = 'Arkon: ' + it.tip.replace(/ \(.*\)$/, '');
+  item.name = 'Arkon: ' + t(it.tip).replace(/ \(.*\)$/, '');
   item.text = '$(' + it.icon + ')';
-  item.tooltip = it.tip;
+  item.tooltip = t(it.tip);
   item.command = it.cmd;
-  item.accessibilityInformation = {label: it.tip, role: 'button'};
+  item.accessibilityInformation = {label: t(it.tip), role: 'button'};
   item.show();
   return {id: it.id, item};
 }

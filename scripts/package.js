@@ -12,7 +12,7 @@ const {redact} = require('../lib/secrets');
 
 const ROOT = path.resolve(__dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-const INCLUDE = ['package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'SECURITY.md', 'extension.js', 'src', 'lib', 'media', 'images/icon.png'];
+const INCLUDE = ['package.json', 'package.nls.json', 'package.nls.es.json', 'i18n', 'README.md', 'README.en.md', 'CHANGELOG.md', 'LICENSE', 'SECURITY.md', 'extension.js', 'src', 'lib', 'media', 'images/icon.png'];
 
 // Datos que nunca deben salir en el paquete. Puedes añadir los tuyos en la variable ARKON_PRIVATE
 // separados por comas (por ejemplo tu nombre o correo) para que el empaquetado falle si aparecen.

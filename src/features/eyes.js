@@ -1,6 +1,7 @@
 'use strict';
 const {vscode, fs, path, cfg} = require('../shared');
 const eyesLib = require('../../lib/eyes');
+const runcheck = require('../../lib/runcheck');
 
 const VISUAL_WORDS = /(?<!\p{L})(dise[ñn]o|color|colores|estilo|estilos|css|p[aá]gina|pantalla|vista|bot[oó]n|botones|men[uú]|header|footer|navbar|landing|hero|layout|responsive|m[oó]vil|celular|tablet|ui|interfaz|tarjeta|card|modal|formulario|fuente|tipograf[ií]a|logo|imagen|im[aá]genes|animaci[oó]n|se ve|bonito|centrar|alinea|espaciado|margen|padding|tema|oscuro|claro|igual a|como esta imagen|parecido)(?!\p{L})/iu;
 
@@ -99,7 +100,10 @@ class EyesFeature {
     if (!this.project) { this.notice('Selecciona un proyecto primero.'); return; }
     const url = /^(https?:\/\/|file:\/\/)\S+$/i.test(arg || '') ? arg : (/^:?\d{2,5}$/.test(arg || '') ? 'http://localhost:' + arg.replace(':', '') : '');
     if (!url && !eyesLib.pickTarget(this.project, this.servers)) {
-      this.notice('No hay nada que abrir: arranca el proyecto con /run (o escribe /ver http://localhost:3000). Si es una web estática, necesita un index.html.');
+      // Sin interfaz web: se ejecuta el programa y se muestra su salida
+      const cmd = runcheck.detectCommand(this.project, cfg().get('runCheckCommand', ''));
+      if (cmd) { await this.eyesTerminal(cmd); return; }
+      this.notice('No hay nada que abrir: arranca el proyecto con /run (o escribe /ver http://localhost:3000). Si es una web estática, necesita un index.html. Para programas de terminal, indica el comando en el ajuste duoAI.runCheckCommand.');
       return;
     }
     if (!this.eyesBrowser()) { this.notice('No encontré Chrome, Chromium, Edge ni Brave. Instala uno o indica su ruta en el ajuste duoAI.visualBrowser.'); return; }
@@ -110,6 +114,25 @@ class EyesFeature {
       if (shot) this.add('vista', '', {...shot, manual: true});
     } catch (e) { this.progress = ''; this.notice('No se pudieron tomar las capturas: ' + String(e.message || e).slice(0, 200)); }
     this.push();
+  }
+
+  /** Programas de terminal (Python, Node, Go, Rust…): ejecutar unos segundos y mostrar la salida. */
+  async eyesTerminal(cmd) {
+    const ok = this.context.globalState.get('arkon.runCheckOk.' + this.key) === cmd.command || await vscode.window.showInformationMessage('Arkon ejecutará «' + cmd.command + '» en tu proyecto durante unos segundos para ver qué imprime.', {modal: true}, 'Ejecutar') === 'Ejecutar';
+    if (!ok) return;
+    this.context.globalState.update('arkon.runCheckOk.' + this.key, cmd.command);
+    this.progress = 'Ejecutando ' + cmd.command + '…'; this.push();
+    let r;
+    try { r = await runcheck.run(this.project, cmd.command, {timeoutMs: cfg().get('runCheckSeconds', 15) * 1000}); }
+    catch (e) { this.progress = ''; this.notice('No se pudo ejecutar ' + cmd.command + ': ' + String(e.message || e).slice(0, 200)); return; }
+    this.progress = '';
+    this.add('salida', '', r);
+  }
+
+  async terminalFix(msgId) {
+    const m = this.msg(msgId);
+    if (!m || m.role !== 'salida' || this.state !== 'idle') return;
+    await this.task('Al ejecutar «' + m.command + '» el programa falla. Corrige el error. Salida (últimas líneas):\n```\n' + String(m.output || '').split('\n').slice(-60).join('\n') + '\n```');
   }
 
   /** Botón de la tarjeta: que la IA corrija lo que se ve. */

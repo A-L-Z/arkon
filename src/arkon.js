@@ -1,8 +1,9 @@
 'use strict';
 const {vscode, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE_SCHEME, COMMAND_HELP, cfg, deco,
   stripAnsi, buildEnv, killTree, runProcess, isUnknownOption, compactNumber, slug,
-  skillsLib, gitLib, router, redact, mentionsLib, serversLib, verifyLib, errorsLib, setupLib, commitMsg, agentsLib, docsLib, voiceLib, isArkonEditor} = require('./shared');
+  skillsLib, gitLib, router, redact, mentionsLib, serversLib, verifyLib, errorsLib, setupLib, commitMsg, agentsLib, docsLib, voiceLib, isArkonEditor, lang, i18n} = require('./shared');
 
+const runcheckLib = require('../lib/runcheck');
 // Núcleo de Arkon: estado, almacenamiento, comunicación con el panel y cola de tareas.
 // Las demás capacidades viven en src/features/ y se agregan a la clase al final del archivo.
 class Arkon {
@@ -68,7 +69,7 @@ class Arkon {
     if (!this.project) return;
     try {
       fs.mkdirSync(this.store, {recursive: true});
-      fs.writeFileSync(this.file, JSON.stringify({project: this.project, messages: this.messages.slice(-150), pending: this.pending, contextText: this.contextText}, null, 1), {mode: 0o600});
+      fs.writeFileSync(this.file, JSON.stringify({project: this.project, messages: this.messages.slice(-150), pending: this.pending, contextText: this.contextText, running: this.busy && this.currentTask ? {text: this.currentTask, at: this.startedAt || Date.now()} : null}, null, 1), {mode: 0o600});
     } catch (e) { console.error('Arkon: no se pudo guardar historial', e); }
   }
 
@@ -90,12 +91,18 @@ class Arkon {
           this.messages = Array.isArray(saved.messages) ? saved.messages.slice(-150) : [];
           this.pending = saved.pending && saved.pending.id && saved.pending.plan ? saved.pending : null;
           this.contextText = saved.contextText || '';
+          // El editor se cerró (o se recargó) a mitad de una tarea: se ofrece reintentarla.
+          if (saved.running && saved.running.text && !this.pending) {
+            this.messages.push({id: crypto.randomBytes(6).toString('hex'), role: 'system', kind: 'interrupted', retry: String(saved.running.text).slice(0, 20000), at: Date.now(),
+              text: 'La tarea anterior se interrumpió porque el editor se cerró. Los cambios que alcanzó a hacer siguen en tus archivos (puedes revisarlos o deshacerlos).'});
+          }
         }
       } catch {}
       if (!this.contextText) this.refreshContext(false);
       this.refreshGit();
     }
     this.paused = false;
+    try { this.fixStaleParallel(); } catch {}
     this.state = this.pending ? 'awaiting' : 'idle';
     this.refreshMarks();
     this.push();
@@ -123,6 +130,32 @@ class Arkon {
     const u = this.usageToday();
     u.tokens += tokens || 0; u.cost += cost || 0; u.plans += 1;
     this.context.globalState.update('arkon.usage', u);
+    this.logUsage('Claude', {tokens, cost});
+  }
+  /** Registro diario por IA (últimos 30 días): ejecuciones, tokens, tiempo y costo estimado. */
+  logUsage(agent, {tokens = 0, cost = 0, ms = 0} = {}) {
+    const log = this.context.globalState.get('arkon.usageLog', {});
+    const day = new Date().toISOString().slice(0, 10);
+    const d = log[day] = log[day] || {};
+    const a = d[agent] = d[agent] || {runs: 0, tokens: 0, cost: 0, ms: 0};
+    a.runs++; a.tokens += tokens || 0; a.cost += cost || 0; a.ms += ms || 0;
+    for (const k of Object.keys(log).sort().slice(0, -30)) delete log[k];
+    this.context.globalState.update('arkon.usageLog', log);
+  }
+  /** Resumen para el panel: hoy y los últimos 7 días, por IA. */
+  usageSummary() {
+    const log = this.context.globalState.get('arkon.usageLog', {});
+    const days = Object.keys(log).sort().slice(-7);
+    const today = new Date().toISOString().slice(0, 10);
+    const agents = {};
+    for (const day of days) for (const [name, v] of Object.entries(log[day])) {
+      const a = agents[name] = agents[name] || {name, today: {runs: 0, tokens: 0, cost: 0, ms: 0}, week: {runs: 0, tokens: 0, cost: 0, ms: 0}, daily: {}};
+      for (const k of ['runs', 'tokens', 'cost', 'ms']) { a.week[k] += v[k] || 0; if (day === today) a.today[k] += v[k] || 0; }
+      a.daily[day] = v.runs || 0;
+    }
+    const labels = [];
+    for (let i = 6; i >= 0; i--) labels.push(new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
+    return {days: labels, agents: Object.values(agents).sort((x, y) => y.week.runs - x.week.runs)};
   }
 
   // ---------- skills ----------
@@ -156,6 +189,9 @@ class Arkon {
   }
   push() {
     const usage = this.usageToday();
+    // Diccionario de la interfaz: se envía una vez y cuando cambia el idioma
+    const L = lang();
+    if (this.sentLang !== L || this.viewGen !== this.sentGen) { this.sentLang = L; this.sentGen = this.viewGen; this.post({type: 'i18n', lang: L, dict: L === 'en' ? i18n.dict() : null}); }
     this.post({
       type: 'snapshot', version: VERSION, nativeVoice: this.nativeVoice, projectInWindow: this.projectInWindow, inArkonEditor: isArkonEditor(),
       project: this.project ? path.basename(this.project) : '', projectPath: this.project,
@@ -178,7 +214,7 @@ class Arkon {
       agents: agentsLib.list(cfg()).map(a => ({id: a.id, name: a.name, main: !!a.main, installed: a.main || (this.agentStatus || {})[a.id] === true})),
       agentRows: this.agentRows(), orchestrate: cfg().get('splitTasks', true),
       queue: this.queue.map(q => ({id: q.id, text: q.text.slice(0, 140), files: q.attachments.length})), queuePaused: this.queuePaused,
-      privateMode: this.privateMode, brainLabel: this.brain === 'claude' ? '' : (this.brain + ' · ' + this.brainModel(this.brain)),
+      lang: lang(), langSetting: cfg().get('language', 'auto'), privateMode: this.privateMode, usageLog: this.activeView === 'skills' ? this.usageSummary() : null, brainLabel: this.brain === 'claude' ? '' : (this.brain + ' · ' + this.brainModel(this.brain)),
       ...(this.activeView === 'skills' ? {...this.connectSnapshot(), models: this.modelsSnapshot()} : {commands: this.customCommands().map(c => ({name: c.name, description: c.description, source: c.source}))}),
       smallAgent: cfg().get('smallTaskAgent', 'auto'), smallResolved: this.agentFor('smallTaskAgent'), planAgent: cfg().get('planExecutor', 'codex'), questionAgent: cfg().get('questionAgent', 'codex')
     });
@@ -243,10 +279,13 @@ class Arkon {
     if (!m || typeof m.type !== 'string') return;
     try {
       switch (m.type) {
-        case 'ready': this.syncProject(); break;
+        case 'ready': this.sentLang = null; this.syncProject(); break;
         case 'task': {
           const text = String(m.text || '').trim();
           if (!text) break;
+          // Las tareas en paralelo no esperan turno: se lanzan aunque haya otra en curso
+          const par = /^\/(paralelo|paralela|parallel|bg)(?:\s+([\s\S]*))?$/i.exec(text);
+          if (par) { this.syncProject(); this.add('user', text); await this.runParallel(par[2] || ''); break; }
           if (this.state !== 'idle' || this.draining || (this.queue.length && !this.queuePaused)) { this.enqueue(text); break; }
           await this.task(text);
           break;
@@ -293,6 +332,17 @@ class Arkon {
         case 'modelPullCancel': this.modelPullCancel(); break;
         case 'modelsRefresh': await this.modelsRefresh(); break;
         case 'installOllama': await this.installOllama(); break;
+        case 'setLanguage': if (['auto', 'es', 'en'].includes(m.value)) { await cfg().update('language', m.value, vscode.ConfigurationTarget.Global); this.push(); } break;
+        case 'checkUpdates': vscode.commands.executeCommand('arkon.checkUpdates'); break;
+        case 'donate': vscode.commands.executeCommand('arkon.donate'); break;
+        case 'terminalFix': await this.terminalFix(String(m.msgId || '')); break;
+        case 'terminalRerun': { const c = runcheckLib.detectCommand(this.project || '', cfg().get('runCheckCommand', '')); if (c) await this.eyesTerminal(c); break; }
+        case 'openAt': await this.openAt(String(m.path || ''), m.line); break;
+        case 'parallelStop': await this.parallelStop(String(m.msgId || '')); break;
+        case 'parallelDiff': await this.parallelDiff(String(m.msgId || '')); break;
+        case 'parallelApply': await this.parallelApply(String(m.msgId || '')); break;
+        case 'parallelDiscard': await this.parallelDiscard(String(m.msgId || '')); break;
+        case 'retryInterrupted': { const msg = this.msg(String(m.msgId || '')); if (msg && msg.retry && this.state === 'idle') { const t = msg.retry; msg.retry = ''; this.save(); await this.task(t); } break; }
         case 'eyesOpen': await this.eyesOpen(m.path); break;
         case 'eyesFix': await this.eyesFix(String(m.msgId || '')); break;
         case 'eyesLook': await this.eyesLook(''); break;
@@ -400,7 +450,7 @@ class Arkon {
 
 }
 
-const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models'];
+const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models', 'parallel', 'search'];
 for (const name of FEATURES) {
   const Feature = require('./features/' + name);
   for (const [key, d] of Object.entries(Object.getOwnPropertyDescriptors(Feature.prototype))) {

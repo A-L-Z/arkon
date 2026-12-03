@@ -50,6 +50,8 @@ function activate(context) {
   try { editorFx.createAutocomplete(context); } catch {}
   cmd('arkon.inlineEdit', () => editorFx.inlineEdit(provider));
   cmd('arkon.reviewPR', () => provider.reviewPR(''));
+  // Actualizaciones y donaciones
+  try { require('./src/updater').activateUpdater(context); } catch {}
   sub(vscode.languages.registerCodeActionsProvider({scheme: 'file'}, {
     provideCodeActions: (doc, range, context) => (context.diagnostics || [])
       .filter(d => d.severity === vscode.DiagnosticSeverity.Error).slice(0, 1)

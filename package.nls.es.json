@@ -102,5 +102,18 @@
   "duoAI.language.enumDescriptions.2": "English",
   "duoAI.language.description": "Idioma de la interfaz de Arkon y de las respuestas de las IAs.",
   "untrusted": "Arkon ejecuta agentes que modifican archivos y comandos del proyecto, por eso solo funciona en carpetas de confianza.",
-  "duoAI.allowUnprotectedHelpers.description": "Permite que Grok y los agentes personalizados trabajen aunque no tengan modo protegido (pueden ejecutar cualquier comando). Con acceso total ya están permitidos."
+  "duoAI.allowUnprotectedHelpers.description": "Permite que Grok y los agentes personalizados trabajen aunque no tengan modo protegido (pueden ejecutar cualquier comando). Con acceso total ya están permitidos.",
+  "cmd.openMap": "Ver el mapa del proyecto",
+  "cmd.publish": "Publicar en internet",
+  "cmd.newProject": "Nuevo proyecto desde plantilla",
+  "cmd.timeline": "Línea de tiempo del proyecto",
+  "cmd.conversations": "Conversaciones del proyecto",
+  "cmd.welcome": "Asistente de inicio",
+  "duoAI.projectMap.description": "Mapa del proyecto: las IAs reciben un resumen de la estructura (qué archivo usa a cuál) y de lo que cambió, para no explorar todo el código cada vez.",
+  "duoAI.learnMode.description": "Modo aprender: al terminar cada tarea, la IA explica qué conceptos usó y por qué.",
+  "duoAI.notifyPhone.description": "Avisos al teléfono (con la app ntfy) cuando termina una tarea larga.",
+  "duoAI.notifyMinSeconds.description": "Duración mínima de una tarea (segundos) para avisar al teléfono.",
+  "duoAI.notifyDetail.description": "Incluir el texto de la tarea en el aviso (pasa por el servidor de ntfy).",
+  "duoAI.notifyServer.description": "Servidor de ntfy (puedes usar el tuyo).",
+  "duoAI.windowWaitSeconds.description": "Segundos que /ver ventana espera a que aparezca la ventana antes de capturarla."
 }

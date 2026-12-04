@@ -3,7 +3,7 @@ process.env.NODE_PATH=path.join(__dirname,'mock/node_modules');Module._initPaths
 const vscode=require('vscode');vscode._conf.verifyCommand='off';
 vscode.authentication={getSession:async()=>({accessToken:'x'})};
 vscode._conf.flowMode='smart';vscode._conf.smallTaskAgent='codex';const ext=require(process.env.ARKON_ROOT+'/extension.js');
-const gs={};const ws={};const ctx={subscriptions:[],workspaceState:{get:(k,d)=>k in ws?ws[k]:d,update:async(k,v)=>{ws[k]=v}},globalState:{get:(k,d)=>k in gs?gs[k]:d,update:async(k,v)=>{gs[k]=v}},globalStorageUri:{fsPath:'/tmp/t4-store'},extensionUri:vscode.Uri.file(process.env.ARKON_ROOT+'')};
+const gs={'arkon.welcomeDone':true};const ws={};const ctx={subscriptions:[],workspaceState:{get:(k,d)=>k in ws?ws[k]:d,update:async(k,v)=>{ws[k]=v}},globalState:{get:(k,d)=>k in gs?gs[k]:d,update:async(k,v)=>{gs[k]=v}},globalStorageUri:{fsPath:'/tmp/t4-store'},extensionUri:vscode.Uri.file(process.env.ARKON_ROOT+'')};
 let p;vscode.window.registerWebviewViewProvider=(id,x)=>{p=x;return{dispose(){}}};
 ext.activate(ctx);
 const sent=[];

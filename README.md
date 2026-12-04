@@ -50,6 +50,10 @@ Al abrir Arkon por primera vez, un asistente revisa todo lo anterior y te ayuda 
 
 **Funciones de editor.** Autocompletado con Tab usando un modelo local, edición en línea con `Ctrl+Alt+K` y revisión de código con `/pr`.
 
+**Mapa del proyecto.** `/mapa` muestra qué archivo usa a cuál, qué funciones define cada uno y qué cambió en cada tarea. Las IAs lo consultan antes de trabajar: saben qué se conecta con qué sin releer todo el código.
+
+**Conversaciones, publicar y más.** Varias conversaciones por proyecto. `/publicar` sube el proyecto a Vercel, Netlify, GitHub Pages o Railway con tu cuenta. *Nuevo proyecto* crea uno desde una plantilla. `/pruebas` escribe pruebas automáticas, `/linea` regresa el proyecto a cualquier punto anterior y el modo aprender explica cada cambio. Arkon también puede avisarte al teléfono cuando termina una tarea larga.
+
 **Tareas en paralelo.** `/paralelo <tarea>` pone a Codex a trabajar en una copia aparte del proyecto (su propia rama de Git) mientras sigues usando el chat. Al terminar ves qué archivos cambió y decides: *Aplicar al proyecto* (los cambios entran a la revisión normal y se pueden deshacer) o *Descartar*. Hasta 3 a la vez.
 
 **Búsqueda en el código.** `/buscar <qué>` encuentra funciones, clases y fragmentos por significado con un índice local que se actualiza solo. Si Ollama tiene un modelo de embeddings (por ejemplo `nomic-embed-text`), la búsqueda es semántica. El mismo índice elige el código que recibe Claude al planear.
@@ -75,6 +79,11 @@ Al abrir Arkon por primera vez, un asistente revisa todo lo anterior y te ayuda 
 | `/run` | Arranca el proyecto |
 | `/ver [dirección]` | Capturas y errores del navegador; salida de programas de terminal |
 | `/buscar <qué>` | Busca en el código por significado |
+| `/mapa` | Mapa visual del proyecto |
+| `/publicar` | Publica el proyecto en internet |
+| `/pruebas [qué]` | Escribe pruebas automáticas |
+| `/linea` | Vuelve el proyecto a un punto anterior |
+| `/nuevo-proyecto` | Crea un proyecto desde una plantilla |
 | `/paralelo <tarea>` | Hace la tarea en una copia aparte mientras sigues trabajando |
 | `/pr [número]` | Revisión de código de la rama o de un pull request |
 | `/skill <dirección>` | Instala una skill desde GitHub |

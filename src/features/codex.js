@@ -24,6 +24,11 @@ class CodexFeature {
     if (job.mentionsText && !job.plan) lines.push('CONTEXTO INDICADO POR EL USUARIO:\n' + job.mentionsText);
     if (job.verifyFailure) lines.push('LA VERIFICACIÓN FALLÓ después de tus cambios. Corrige la causa (no desactives ni borres pruebas):\n' + job.verifyFailure);
     if (memory) lines.push('MEMORIA DEL PROYECTO:\n' + memory);
+    if (!job.visualReview) {
+      const seeds = ((job.plan || '') + '\n' + (job.mentionsText || '')).match(/[\w./-]+\.\w{1,5}/g) || [];
+      const map = this.mapForPrompt(seeds, job.plan ? 1600 : 2200);
+      if (map) lines.push('MAPA DEL PROYECTO (consúltalo antes de explorar; está actualizado):\n' + map);
+    }
     const rules = [
       'Instala las dependencias que hagan falta y ejecuta las pruebas o la compilación para verificar.',
       'No crees archivos de documentación o resumen (.md, notas, reportes) a menos que la tarea lo pida explícitamente; tu explicación va en el mensaje final.',
@@ -35,6 +40,7 @@ class CodexFeature {
     else if (mode === 'network') rules.push('Tienes internet, pero solo puedes escribir dentro del proyecto y en /tmp.');
     else rules.push('No tienes internet; solo puedes escribir dentro del proyecto.');
     lines.push('REGLAS:\n- ' + rules.join('\n- '));
+    if (cfg().get('learnMode', false) && !job.visualReview) lines.push('MODO APRENDER: el usuario está aprendiendo. En tu mensaje final agrega una sección **Para aprender** con 3 a 5 puntos: qué conceptos usaste, por qué elegiste esa solución y qué debería revisar para entenderla. Sin relleno.');
     if (job.visualReview) lines.push('AL TERMINAR: si no cambiaste nada responde solo "VISUAL OK"; si corregiste algo, responde breve en español qué arreglaste.');
     else lines.push('AL TERMINAR responde breve en español, en Markdown: **Hecho** (qué cambiaste), **Comandos** (los que ejecutaste y su resultado), **Pendiente** (si algo falló o falta).');
     return redact(lines.join('\n\n') + i18n.replyInstruction(lang())).text;
@@ -191,6 +197,7 @@ class CodexFeature {
         if (files.length) {
           const add = files.reduce((a, f) => a + f.add, 0), del = files.reduce((a, f) => a + f.del, 0);
           this.add('changes', '', {base, files, status: 'pending', task: job.task, add, del});
+          this.mapRecord(job.task, files, base);
           ctx.appendMemory(this.memoryFile, new Date().toISOString().slice(0, 10) + ' · ' + job.task.slice(0, 120) + ' → ' + files.slice(0, 8).map(f => f.path).join(', '));
         } else if (!error) this.notice('Codex no modificó archivos del proyecto.');
       } catch (e) { this.notice('No se pudieron calcular los cambios: ' + e.message.slice(0, 200)); }

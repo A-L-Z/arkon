@@ -1,9 +1,10 @@
 'use strict';
 const {vscode, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE_SCHEME, COMMAND_HELP, cfg, deco,
   stripAnsi, buildEnv, killTree, runProcess, isUnknownOption, compactNumber, slug,
-  skillsLib, gitLib, router, redact, mentionsLib, serversLib, verifyLib, errorsLib, setupLib, commitMsg, agentsLib, docsLib, voiceLib, isArkonEditor, lang, i18n} = require('./shared');
+  skillsLib, gitLib, router, redact, mentionsLib, serversLib, verifyLib, errorsLib, setupLib, commitMsg, agentsLib, docsLib, voiceLib, isArkonEditor, lang, i18n, t} = require('./shared');
 
 const runcheckLib = require('../lib/runcheck');
+const notifyLib = require('../lib/notify');
 // Núcleo de Arkon: estado, almacenamiento, comunicación con el panel y cola de tareas.
 // Las demás capacidades viven en src/features/ y se agregan a la clase al final del archivo.
 class Arkon {
@@ -61,7 +62,17 @@ class Arkon {
   // ---------- almacenamiento ----------
   get store() { return path.join(this.context.globalStorageUri.fsPath, 'projects'); }
   get key() { return crypto.createHash('sha256').update(this.project).digest('hex').slice(0, 24); }
-  get file() { return path.join(this.store, this.key + '.json'); }
+  // Conversaciones: la principal usa el archivo de siempre; las demás, uno propio.
+  get file() { const c = this.convId || 'main'; return path.join(this.store, this.key + (c === 'main' ? '' : '.c-' + c) + '.json'); }
+  get convIndexFile() { return path.join(this.store, this.key + '.convs.json'); }
+  convIndex() {
+    let ix = null;
+    try { ix = JSON.parse(fs.readFileSync(this.convIndexFile, 'utf8')); } catch {}
+    if (!ix || !Array.isArray(ix.list)) ix = {current: 'main', list: []};
+    if (!ix.list.some(c => c.id === 'main')) ix.list.unshift({id: 'main', title: '', updatedAt: 0, count: 0});
+    return ix;
+  }
+  saveConvIndex(ix) { try { fs.mkdirSync(this.store, {recursive: true}); fs.writeFileSync(this.convIndexFile, JSON.stringify(ix), {mode: 0o600}); } catch {} }
   get attachDir() { return path.join(this.context.globalStorageUri.fsPath, 'attachments'); }
   get memoryFile() { return path.join(this.store, this.key + '.memory.md'); }
   get checkpoints() { return new Checkpoints(this.store, this.key, this.project); }
@@ -70,6 +81,16 @@ class Arkon {
     try {
       fs.mkdirSync(this.store, {recursive: true});
       fs.writeFileSync(this.file, JSON.stringify({project: this.project, messages: this.messages.slice(-150), pending: this.pending, contextText: this.contextText, running: this.busy && this.currentTask ? {text: this.currentTask, at: this.startedAt || Date.now()} : null}, null, 1), {mode: 0o600});
+      // Índice de conversaciones: título (primer mensaje), fecha y número de mensajes
+      const ix = this.convIndex();
+      const id = this.convId || 'main';
+      let e = ix.list.find(c => c.id === id);
+      if (!e) { e = {id, title: ''}; ix.list.push(e); }
+      const first = this.messages.find(m => m.role === 'user');
+      if (!e.custom) e.title = first ? String(first.text).replace(/\s+/g, ' ').slice(0, 60) : '';
+      e.updatedAt = this.messages.length ? Date.now() : (e.updatedAt || 0); e.count = this.messages.length;
+      ix.current = id;
+      this.saveConvIndex(ix);
     } catch (e) { console.error('Arkon: no se pudo guardar historial', e); }
   }
 
@@ -85,6 +106,22 @@ class Arkon {
     this.project = next;
     this.messages = []; this.pending = null; this.contextText = ''; this.skillsCache = null;
     if (this.project) {
+      this.convId = this.convIndex().current || 'main';
+      this.loadConversation();
+      if (!this.contextText) this.refreshContext(false);
+      this.refreshGit();
+    }
+    this.paused = false;
+    try { this.fixStaleParallel(); } catch {}
+    this.state = this.pending ? 'awaiting' : 'idle';
+    this.refreshMarks();
+    this.push();
+    try { this.runPendingStart(); } catch {}
+  }
+  /** Carga la conversación actual del proyecto (mensajes, plan pendiente y contexto). */
+  loadConversation() {
+    this.messages = []; this.pending = null;
+    {
       try {
         const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
         if (saved.project === this.project) {
@@ -98,14 +135,8 @@ class Arkon {
           }
         }
       } catch {}
-      if (!this.contextText) this.refreshContext(false);
-      this.refreshGit();
+      if (!this.contextText && this.convId !== 'main') { try { this.contextText = JSON.parse(fs.readFileSync(path.join(this.store, this.key + '.json'), 'utf8')).contextText || ''; } catch {} }
     }
-    this.paused = false;
-    try { this.fixStaleParallel(); } catch {}
-    this.state = this.pending ? 'awaiting' : 'idle';
-    this.refreshMarks();
-    this.push();
   }
   refreshContext(notify) {
     const root = this.project || this.root;
@@ -132,6 +163,42 @@ class Arkon {
     this.context.globalState.update('arkon.usage', u);
     this.logUsage('Claude', {tokens, cost});
   }
+  /** Avisa al teléfono cuando termina algo largo y no estás mirando el editor. */
+  watchForNotify() {
+    if (this.busy) { if (!this.busySince) this.busySince = this.startedAt || Date.now(); return; }
+    if (!this.busySince) return;
+    const secs = (Date.now() - this.busySince) / 1000;
+    this.busySince = 0;
+    const last = [...this.messages].reverse().find(m => !['user', 'system'].includes(m.role)) || {};
+    const outcome = this.state === 'awaiting' ? 'plan' : (last.role === 'error' || (last.role === 'verify' && !last.ok)) ? 'error' : 'done';
+    this.notifyPhone(outcome, this.currentTask, secs).catch(() => {});
+  }
+  async notifyPhone(outcome, task, secs) {
+    const c = cfg();
+    if (!c.get('notifyPhone', false)) return;
+    const topic = this.context.globalState.get('arkon.notifyTopic');
+    if (!topic || secs < c.get('notifyMinSeconds', 60)) return;
+    if (vscode.window.state && vscode.window.state.focused && outcome !== 'test') return; // lo estás viendo
+    const proj = this.project ? path.basename(this.project) : 'Arkon';
+    const titles = {done: 'Tarea terminada', plan: 'Plan listo para aprobar', error: 'La tarea necesita tu ayuda', parallel: 'Tarea en paralelo lista', test: 'Prueba de avisos'};
+    const msg = (c.get('notifyDetail', false) && task ? '«' + String(task).slice(0, 120) + '» · ' : '') + proj + (secs >= 60 ? ' · ' + Math.round(secs / 60) + ' min' : '');
+    await notifyLib.send({server: c.get('notifyServer', 'https://ntfy.sh'), topic, title: t('Arkon: ' + titles[outcome]), message: t(msg), tags: [outcome === 'error' ? 'warning' : outcome === 'plan' ? 'memo' : 'white_check_mark']});
+  }
+  async notifySetup(action) {
+    const G = vscode.ConfigurationTarget.Global;
+    if (action === 'on') {
+      if (!this.context.globalState.get('arkon.notifyTopic')) await this.context.globalState.update('arkon.notifyTopic', notifyLib.newTopic());
+      await cfg().update('notifyPhone', true, G);
+    } else if (action === 'off') await cfg().update('notifyPhone', false, G);
+    else if (action === 'newTopic') await this.context.globalState.update('arkon.notifyTopic', notifyLib.newTopic());
+    else if (action === 'copy') { await vscode.env.clipboard.writeText(this.context.globalState.get('arkon.notifyTopic') || ''); vscode.window.setStatusBarMessage(t('Arkon: tema copiado'), 2500); }
+    else if (action === 'test') {
+      try { await this.notifyPhone('test', '', 9999); vscode.window.showInformationMessage(t('Arkon: aviso de prueba enviado. Si no llega, revisa que estés suscrito al tema en la app ntfy.')); }
+      catch (e) { vscode.window.showWarningMessage(t('Arkon: no se pudo enviar el aviso: ') + String(e.message || e).slice(0, 160)); }
+    } else if (action === 'detail') await cfg().update('notifyDetail', !cfg().get('notifyDetail', false), G);
+    this.push();
+  }
+
   /** Registro diario por IA (últimos 30 días): ejecuciones, tokens, tiempo y costo estimado. */
   logUsage(agent, {tokens = 0, cost = 0, ms = 0} = {}) {
     const log = this.context.globalState.get('arkon.usageLog', {});
@@ -182,7 +249,7 @@ class Arkon {
       view.webview.onDidReceiveMessage(m => { void this.handle(m); })
     ];
     view.onDidDispose(() => { if (this.view === view) this.view = null; subs.forEach(d => d.dispose()); });
-    if (!this.context.globalState.get('arkon.setupShown')) setTimeout(() => this.runSetup(false), 600);
+    if (!this.context.globalState.get('arkon.setupShown')) setTimeout(() => this.context.globalState.get('arkon.welcomeDone') ? this.runSetup(false) : this.welcomeStart(), 600);
     else setTimeout(() => this.detectAgents().catch(() => {}), 800);
   }
   post(msg) {
@@ -190,6 +257,7 @@ class Arkon {
     try { Promise.resolve(this.view.webview.postMessage(msg)).catch(() => {}); } catch { this.view = null; }
   }
   push() {
+    this.watchForNotify();
     const usage = this.usageToday();
     // Diccionario de la interfaz: se envía una vez y cuando cambia el idioma
     const L = lang();
@@ -216,6 +284,9 @@ class Arkon {
       agents: agentsLib.list(cfg()).map(a => ({id: a.id, name: a.name, main: !!a.main, installed: a.main || (this.agentStatus || {})[a.id] === true})),
       agentRows: this.agentRows(), orchestrate: cfg().get('splitTasks', true),
       queue: this.queue.map(q => ({id: q.id, text: q.text.slice(0, 140), files: q.attachments.length})), queuePaused: this.queuePaused,
+      conv: this.project ? (() => { const ix = this.convIndex(); const e = ix.list.find(c => c.id === (this.convId || 'main')) || {}; return {id: this.convId || 'main', title: e.title || '', count: ix.list.filter(c => c.count || c.id === (this.convId || 'main')).length}; })() : null,
+      notify: this.activeView === 'skills' ? {on: cfg().get('notifyPhone', false), topic: this.context.globalState.get('arkon.notifyTopic') || '', detail: cfg().get('notifyDetail', false), min: cfg().get('notifyMinSeconds', 60)} : null,
+      toggles: {projectMap: cfg().get('projectMap', true), learnMode: cfg().get('learnMode', false)},
       lang: lang(), langSetting: cfg().get('language', 'auto'), privateMode: this.privateMode, usageLog: this.activeView === 'skills' ? this.usageSummary() : null, brainLabel: this.brain === 'claude' ? '' : (this.brain + ' · ' + this.brainModel(this.brain)),
       ...(this.activeView === 'skills' ? {...this.connectSnapshot(), models: this.modelsSnapshot()} : {commands: this.customCommands().map(c => ({name: c.name, description: c.description, source: c.source}))}),
       helpersAllowed: this.helpersAllowed, smallAgent: cfg().get('smallTaskAgent', 'auto'), smallResolved: this.agentFor('smallTaskAgent'), planAgent: cfg().get('planExecutor', 'codex'), questionAgent: cfg().get('questionAgent', 'codex')
@@ -339,6 +410,15 @@ class Arkon {
         case 'donate': vscode.commands.executeCommand('arkon.donate'); break;
         case 'terminalFix': await this.terminalFix(String(m.msgId || '')); break;
         case 'terminalRerun': { const c = runcheckLib.detectCommand(this.project || '', cfg().get('runCheckCommand', '')); if (c) await this.eyesTerminal(c); break; }
+        case 'notify': await this.notifySetup(String(m.action || '')); break;
+        case 'welcome': await this.welcomeAction(String(m.step || ''), m.value); break;
+        case 'convPick': await this.convPick(); break;
+        case 'convNew': await this.convNew(); break;
+        case 'setToggle': if (['projectMap', 'learnMode'].includes(m.key)) { await cfg().update(m.key, !!m.value, vscode.ConfigurationTarget.Global); this.push(); } break;
+        case 'publishOpen': { const pm = this.msg(String(m.msgId || '')); if (pm && pm.role === 'publicado' && /^https:\/\//.test(pm.url || '')) vscode.env.openExternal(vscode.Uri.parse(pm.url)); break; }
+        case 'publishLogin': this.publishLogin(String(m.msgId || '')); break;
+        case 'explainChanges': await this.explainChanges(String(m.msgId || '')); break;
+        case 'openMap': await this.openMap(); break;
         case 'openAt': await this.openAt(String(m.path || ''), m.line); break;
         case 'parallelStop': await this.parallelStop(String(m.msgId || '')); break;
         case 'parallelDiff': await this.parallelDiff(String(m.msgId || '')); break;
@@ -463,7 +543,7 @@ class Arkon {
 
 }
 
-const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models', 'parallel', 'search'];
+const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models', 'parallel', 'search', 'map', 'ship'];
 for (const name of FEATURES) {
   const Feature = require('./features/' + name);
   for (const [key, d] of Object.entries(Object.getOwnPropertyDescriptors(Feature.prototype))) {

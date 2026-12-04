@@ -9,6 +9,7 @@
 
   // ---------- íconos lineales (monocromos, heredan el color del texto) ----------
   const ICONS = {
+    chat: '<svg viewBox="0 0 16 16"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"/></svg>',
     search: '<svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>',
     terminal: '<svg viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11z"/><path d="m5 6.5 2 1.5-2 1.5M8.5 10h2.5"/></svg>',
     heart: '<svg viewBox="0 0 16 16"><path d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 4.6a3 3 0 0 1 6 1.6C14 10 8 13.5 8 13.5Z"/></svg>',
@@ -333,6 +334,12 @@
     {value: '/commit', label: '/commit', detail: 'Commit y subir a GitHub'},
     {value: '/run', label: '/run', detail: 'Arranca el proyecto'},
     {value: '/ver', label: '/ver', detail: 'Capturas de cómo se ve y errores del navegador'},
+    {value: '/publicar', label: '/publicar', detail: 'Publica el proyecto en internet (Vercel, Netlify, GitHub Pages, Railway)'},
+    {value: '/pruebas ', label: '/pruebas', detail: 'Escribe pruebas automáticas y las deja pasando'},
+    {value: '/linea', label: '/linea', detail: 'Línea de tiempo: volver a cualquier punto'},
+    {value: '/nuevo-proyecto', label: '/nuevo-proyecto', detail: 'Crea un proyecto desde una plantilla'},
+    {value: '/ver ventana', label: '/ver ventana', detail: 'Captura la ventana de una app de escritorio'},
+    {value: '/mapa', label: '/mapa', detail: 'Mapa visual del proyecto'},
     {value: '/buscar ', label: '/buscar', detail: 'Busca en el código por significado'},
     {value: '/paralelo ', label: '/paralelo', detail: 'Tarea en paralelo en una copia aparte'},
     {value: '/pr', label: '/pr', detail: 'Revisión de código de la rama o de un PR'},
@@ -373,6 +380,7 @@
   $('send').addEventListener('click', () => { if (isBusy() && !input.value.trim()) post('stop'); else submit(); });
   $('mic').addEventListener('click', () => micClick());
   $('privchip').addEventListener('click', () => post('view', {view: 'skills'}));
+  $('convchip').addEventListener('click', () => post('convPick'));
   $('pickfiles').addEventListener('click', () => post('pickFiles'));
   // Dictado en vivo: lo que dices aparece en el cuadro de texto
   let dictBase = null;
@@ -670,6 +678,7 @@
       foot.append(button('Subir a GitHub', 'btn', () => post('gitOpen'), 'Commit y push de los cambios'));
       foot.append(el('span', 'spacer'), toolBtn('undo', 'Deshacer', () => post('revertAll', {msgId: m.id}), 'Restaurar el estado anterior a estos cambios'));
     }
+    if (snap.state === 'idle' && m.files && m.files.length && m.status !== 'reverted') foot.append(button('Explícame los cambios', 'btn ghost', () => post('explainChanges', {msgId: m.id}), 'Qué cambió y por qué, para aprender'));
     if (foot.childNodes.length) c.append(foot);
     return c;
   }
@@ -842,7 +851,7 @@
   }
 
   // ---------- ojos: capturas del proyecto ----------
-  const VIEW_NAMES = {escritorio: 'Escritorio', tableta: 'Tableta', movil: 'Móvil'};
+  const VIEW_NAMES = {escritorio: 'Escritorio', tableta: 'Tableta', movil: 'Móvil', ventana: 'Ventana'};
   function vistaCard(m) {
     const problems = (m.issues || []).length;
     const c = el('div', 'card vista' + (problems ? ' fail' : ' ok'));
@@ -864,7 +873,7 @@
         const img = el('img'); img.src = s.uri; img.alt = VIEW_NAMES[s.view] || s.view; img.loading = 'lazy';
         img.title = 'Abrir en grande';
         img.addEventListener('click', () => post('eyesOpen', {path: s.path}));
-        f.append(img, el('figcaption', '', (VIEW_NAMES[s.view] || s.view) + ' · ' + s.width + ' px'));
+        f.append(img, el('figcaption', '', (VIEW_NAMES[s.view] || s.view) + (s.width ? ' · ' + s.width + ' px' : '')));
         grid.append(f);
       }
     };
@@ -938,6 +947,78 @@
     }
     return list;
   }
+  // ---------- publicar ----------
+  function publishCard(m) {
+    const c = el('div', 'card vista ' + (m.status === 'error' ? 'fail' : 'ok'));
+    const h = el('div', 'card-head');
+    const st = {running: m.step || 'Publicando…', done: 'Publicado', error: 'No se publicó', login: 'Falta iniciar sesión'}[m.status] || '';
+    h.append(icon(m.status === 'done' ? 'check' : 'dot'), el('span', 'card-title', 'Publicar en ' + m.label), el('span', 'vista-status', st));
+    c.append(h);
+    const body = el('div', 'card-body');
+    if (m.status === 'done') {
+      if (m.url) { const a = el('div', 'pub-url'); a.dataset.raw = '1'; a.textContent = m.url; body.append(a); }
+      else body.append(el('div', 'muted small', 'Listo. Revisa la dirección en tu panel de ' + m.label + '.'));
+    } else if (m.status === 'login') {
+      body.append(el('div', 'muted small', 'Inicia sesión en ' + m.label + ' una sola vez (se abre una terminal) y vuelve a publicar.'));
+    } else if (m.status === 'error') {
+      body.append(el('div', 'par-error', m.error || ''));
+      if (m.output) body.append(el('pre', 'term-out', m.output.split('\n').slice(-25).join('\n')));
+    }
+    if (body.childNodes.length) c.append(body);
+    const row = el('div', 'actions-row');
+    if (m.status === 'done' && m.url) row.append(button('Abrir', 'btn primary', () => post('publishOpen', {msgId: m.id})), button('Copiar enlace', 'btn', () => { navigator.clipboard && navigator.clipboard.writeText(m.url); }));
+    if (m.status === 'login') row.append(button('Iniciar sesión', 'btn primary', () => post('publishLogin', {msgId: m.id})), button('Publicar de nuevo', 'btn', () => post('task', {text: '/publicar ' + m.provider})));
+    if (m.status === 'error' && snap.state === 'idle') row.append(button('Que la IA lo corrija', 'btn primary', () => post('task', {text: 'Al publicar en ' + m.label + ' falló: ' + (m.error || '') + '\n' + (m.output || '').slice(-1500) + '\nCorrige lo necesario para que se pueda publicar.'})), button('Reintentar', 'btn', () => post('task', {text: '/publicar ' + m.provider})));
+    if (row.childNodes.length) { const foot = el('div', 'card-foot'); foot.append(row); c.append(foot); }
+    return c;
+  }
+
+  // ---------- asistente de primer uso ----------
+  function welcomeCard(m) {
+    const c = el('div', 'card welcome');
+    const h = el('div', 'card-head');
+    const steps = ['lang', 'tools', 'mode', 'try'];
+    const idx = Math.max(0, steps.indexOf(m.step));
+    h.append(el('span', 'card-title', 'Bienvenido a Arkon'), el('span', 'vista-status', m.status === 'open' ? (idx + 1) + ' / 4' : 'Listo'));
+    if (m.status === 'open') { const tl = el('div', 'card-tools'); tl.append(toolBtn(null, 'Omitir', () => post('welcome', {step: 'skip'}))); h.append(tl); }
+    c.append(h);
+    if (m.status !== 'open') return c;
+    const body = el('div', 'card-body');
+    const choice = (title, desc, onClick, primary) => { const b = el('button', 'wchoice' + (primary ? ' primary' : '')); b.append(el('div', 'wtitle', title), el('div', 'muted small', desc)); b.addEventListener('click', onClick); return b; };
+    if (m.step === 'lang') {
+      body.append(el('div', 'wq', 'Idioma · Language'));
+      const row = el('div', 'wrow'); row.dataset.raw = '1';
+      row.append(choice('Español', 'Interfaz y respuestas en español', () => post('welcome', {step: 'lang', value: 'es'}), true), choice('English', 'Interface and replies in English', () => post('welcome', {step: 'lang', value: 'en'})));
+      body.append(row);
+    } else if (m.step === 'tools') {
+      body.append(el('div', 'wq', 'Tus herramientas'), el('div', 'muted small', 'Arkon usa tus propias cuentas. Nada se comparte ni se guarda fuera de tu computadora.'));
+      if (m.checking) body.append(el('div', 'muted pad', 'Revisando…'));
+      else { const l = setupList(m.checks || [], m.id); body.append(l); }
+      const row = el('div', 'actions-row');
+      row.append(button('Continuar', 'btn primary', () => post('welcome', {step: 'tools'})), button('Revisar de nuevo', 'btn ghost', () => post('welcome', {step: 'recheck'})));
+      body.append(row);
+    } else if (m.step === 'mode') {
+      body.append(el('div', 'wq', '¿Cómo quieres trabajar?'));
+      const col = el('div', 'wcol');
+      col.append(
+        choice('Con mis cuentas de Claude y Codex', 'Recomendado. Claude planea y Codex programa, con tus suscripciones.', () => post('welcome', {step: 'mode', value: 'accounts'}), true),
+        choice('Privado, en mi computadora', 'Con Ollama: nada sale a internet. Necesita un modelo descargado.', () => post('welcome', {step: 'mode', value: 'private'})),
+        choice('Con mi propia clave de API', 'OpenRouter, Gemini o DeepSeek. La clave se guarda cifrada.', () => post('welcome', {step: 'mode', value: 'apikey'})));
+      body.append(col);
+    } else if (m.step === 'try') {
+      body.append(el('div', 'wq', 'Listo. Prueba algo'), el('div', 'muted small', 'Escribe lo que quieres construir o usa / para ver los comandos. Siempre revisas los cambios antes de aceptarlos.'));
+      const col = el('div', 'wcol');
+      col.append(
+        choice('Explícame este proyecto', 'La IA lo lee y te cuenta de qué trata, sin cambiar nada.', () => post('welcome', {step: 'try', value: 'explain'}), true),
+        choice('Ver el mapa del proyecto', 'Qué archivo usa a cuál, en un mapa interactivo.', () => post('welcome', {step: 'try', value: 'map'})),
+        choice('Ver cómo se ve', 'Capturas en escritorio, tableta y móvil.', () => post('welcome', {step: 'try', value: 'look'})),
+        choice('Empezar a escribir', '', () => post('welcome', {step: 'done'})));
+      body.append(col);
+    }
+    c.append(body);
+    return c;
+  }
+
   function setupCard(m) {
     const c = el('div', 'card');
     const h = el('div', 'card-head');
@@ -1363,6 +1444,13 @@
     kv2.append(el('span', 'k', 'Memoria'), el('span', 'v', d.memorySize ? (d.memorySize / 1000).toFixed(1) + 'k caracteres' : 'vacía'));
     kv2.append(el('span', 'k', 'Git'), el('span', 'v', d.git && d.git.isRepo ? (d.git.branch || '') + (d.git.dirty ? ' · ' + d.git.dirty + ' cambios' : ' · limpio') : 'no es repositorio'));
     pr.append(kv2);
+    for (const [key, title, desc] of [['projectMap', 'Mapa para las IAs', 'Las IAs reciben la estructura del proyecto (qué archivo usa a cuál) y lo que cambió, para no explorar todo cada vez. Ahorra tokens.'], ['learnMode', 'Modo aprender', 'Al terminar cada tarea, la IA explica qué conceptos usó y por qué.']]) {
+      const r = el('div', 'prow'); const tx = el('div', 'ptext');
+      tx.append(el('div', 'ptitle', title), el('div', 'muted', desc));
+      const on = (d.toggles || {})[key];
+      r.append(tx, toggle(!!on, () => post('setToggle', {key, value: !on}), title));
+      pr.append(r);
+    }
     const ins = d.instructions;
     if (ins) {
       const ri = el('div', 'prow'); const ti = el('div', 'ptext');
@@ -1373,7 +1461,7 @@
       pr.append(ri);
     }
     const pt = el('div', 'ptools');
-    pt.append(button('Editar memoria', 'btn', () => post('openMemory'), 'Notas que Claude y Codex reciben siempre'),
+    pt.append(button('Ver mapa', 'btn', () => post('openMap'), 'Mapa visual del proyecto'), button('Editar memoria', 'btn', () => post('openMemory'), 'Notas que Claude y Codex reciben siempre'),
       button('Regenerar contexto', 'btn ghost', () => post('refresh')),
       button('Cambiar proyecto', 'btn ghost', () => post('selectProject')));
     pr.append(pt);
@@ -1384,11 +1472,38 @@
     const tt = el('div', 'ptools');
     tt.append(button('Probar Claude y Codex', 'btn', () => post('testConnection')),
       button('Diagnóstico', 'btn ghost', () => post('diagnose')),
+      button('Nuevo proyecto…', 'btn ghost', () => post('task', {text: '/nuevo-proyecto'})),
+      button('Línea de tiempo', 'btn ghost', () => post('task', {text: '/linea'})),
       button('Buscar actualizaciones', 'btn ghost', () => post('checkUpdates')),
       button('Todos los ajustes', 'btn ghost', () => post('openSettings')));
     tl.append(tt);
     tl.append(el('div', 'muted small', 'Arkon ' + (d.version || '')));
     p.append(tl);
+
+    // Avisos al teléfono
+    const nt = d.notify;
+    if (nt) {
+      const ns = section('Avisos al teléfono', 'Cuando termina una tarea larga');
+      const rn = el('div', 'prow'); const tn = el('div', 'ptext');
+      tn.append(el('div', 'ptitle', 'Avisarme en el teléfono'), el('div', 'muted', 'Con la app gratuita ntfy (Android y iPhone). Solo llega si no estás mirando el editor y la tarea tardó más de ' + nt.min + ' s.'));
+      rn.append(tn, toggle(nt.on, () => post('notify', {action: nt.on ? 'off' : 'on'}), 'Avisos al teléfono'));
+      ns.append(rn);
+      if (nt.on && nt.topic) {
+        const box = el('div', 'notifybox');
+        box.append(el('div', 'muted small', '1. Instala ntfy en tu teléfono.  2. Toca «+» y suscríbete a este tema:'));
+        const tp = el('div', 'notifytopic'); tp.dataset.raw = '1'; tp.textContent = nt.topic;
+        box.append(tp, el('div', 'muted small', 'El tema funciona como contraseña: no lo compartas.'));
+        const row = el('div', 'actions-row');
+        row.append(button('Copiar tema', 'btn', () => post('notify', {action: 'copy'})), button('Enviar prueba', 'btn', () => post('notify', {action: 'test'})), button('Cambiar tema', 'btn ghost', () => post('notify', {action: 'newTopic'})));
+        box.append(row);
+        ns.append(box);
+        const rd = el('div', 'prow'); const td = el('div', 'ptext');
+        td.append(el('div', 'ptitle', 'Incluir el texto de la tarea'), el('div', 'muted', 'Apagado: el aviso solo dice el proyecto y si terminó. El texto pasa por el servidor de ntfy.'));
+        rd.append(td, toggle(nt.detail, () => post('notify', {action: 'detail'}), 'Incluir el texto de la tarea'));
+        ns.append(rd);
+      }
+      p.append(ns);
+    }
 
     // Apoyar el proyecto
     const dn = el('div', 'donate');
@@ -1458,6 +1573,8 @@
     $('thread').classList.toggle('hidden', view !== 'chat');
     $('panel').classList.toggle('hidden', view !== 'skills');
     $('composer').classList.toggle('hidden', view !== 'chat');
+    const cc = $('convchip');
+    if (cc) { cc.classList.toggle('hidden', !d.conv || (d.conv.count < 2 && !d.messages.length)); if (d.conv) $('convname').textContent = d.conv.title || (d.messages.length ? 'Conversación' : 'Nueva conversación'); }
     const pc = $('privchip');
     if (pc) { pc.classList.toggle('hidden', !d.privateMode); }
     updateComposer();
@@ -1514,6 +1631,10 @@
         wrap.append(head(m, 'Revisión'), changesCard(m));
       } else if (m.role === 'setup') {
         wrap.append(setupCard(m));
+      } else if (m.role === 'publicado') {
+        wrap.append(publishCard(m));
+      } else if (m.role === 'bienvenida') {
+        wrap.append(welcomeCard(m));
       } else if (m.role === 'identity') {
         wrap.append(identityForm(m));
       } else if (m.role === 'system' && m.kind === 'error' && m.explain) {

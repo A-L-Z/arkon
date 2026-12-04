@@ -50,6 +50,18 @@ function activate(context) {
   try { editorFx.createAutocomplete(context); } catch {}
   cmd('arkon.inlineEdit', () => editorFx.inlineEdit(provider));
   cmd('arkon.reviewPR', () => provider.reviewPR(''));
+  cmd('arkon.openMap', () => provider.openMap());
+  cmd('arkon.publish', () => provider.publish(''));
+  cmd('arkon.newProject', () => provider.newProject());
+  cmd('arkon.timeline', () => provider.timeline());
+  cmd('arkon.conversations', () => provider.convPick());
+  cmd('arkon.welcome', () => provider.welcomeStart());
+  cmd('arkon.openMap', () => provider.openMap());
+  cmd('arkon.publish', () => provider.publish(''));
+  cmd('arkon.newProject', () => provider.newProject());
+  cmd('arkon.timeline', () => provider.timeline());
+  cmd('arkon.conversations', () => provider.convPick());
+  cmd('arkon.welcome', () => provider.welcomeStart());
   // Actualizaciones y donaciones
   try { require('./src/updater').activateUpdater(context); } catch {}
   sub(vscode.languages.registerCodeActionsProvider({scheme: 'file'}, {

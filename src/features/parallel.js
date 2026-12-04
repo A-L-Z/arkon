@@ -50,6 +50,7 @@ class ParallelFeature {
     if (r.code !== 0 && !m.files.length) { m.status = 'error'; m.error = r.timedOut ? 'Tiempo agotado.' : stripAnsi(r.stderr || r.stdout).trim().slice(-500); }
     else m.status = 'done';
     this.save(); this.push();
+    this.notifyPhone(m.status === 'done' ? 'parallel' : 'error', m.task, (m.ended - m.started) / 1000).catch(() => {});
     if (m.status === 'done') {
       vscode.window.showInformationMessage('Arkon: terminó la tarea en paralelo «' + m.task.slice(0, 60) + '» (' + m.files.length + ' archivos).', 'Ver').then(v => { if (v) vscode.commands.executeCommand('workbench.view.extension.arkon'); });
     }
@@ -93,6 +94,7 @@ class ParallelFeature {
       if (files.length) {
         const add = files.reduce((a, f) => a + f.add, 0), del = files.reduce((a, f) => a + f.del, 0);
         this.add('changes', '', {base, files, status: 'pending', task: m.task, add, del});
+        this.mapRecord(m.task, files, base);
         ctx.appendMemory(this.memoryFile, new Date().toISOString().slice(0, 10) + ' · (paralela) ' + m.task.slice(0, 120) + ' → ' + files.slice(0, 8).map(f => f.path).join(', '));
       }
     }

@@ -74,6 +74,53 @@ class GitFeature {
     return checks;
   }
 
+  // ---------- asistente de primer uso ----------
+  async welcomeStart() {
+    await this.context.globalState.update('arkon.setupShown', true);
+    this.messages.forEach(m => { if (m.role === 'bienvenida') m.status = 'closed'; });
+    this.add('bienvenida', '', {step: 'lang', status: 'open'});
+  }
+
+  async welcomeAction(step, value) {
+    const m = [...this.messages].reverse().find(x => x.role === 'bienvenida' && x.status === 'open');
+    if (!m) return;
+    const G = vscode.ConfigurationTarget.Global;
+    if (step === 'lang') {
+      if (['es', 'en'].includes(value)) await cfg().update('language', value, G);
+      m.step = 'tools'; m.checking = true; this.save();
+      try {
+        m.checks = await setupLib.check({claudeCmd: cfg().get('claudeCommand', 'claude'), codexCmd: cfg().get('codexCommand', 'codex'), project: this.project});
+        const ag = await this.detectAgents();
+        m.checks.push(ag.grok ? {id: 'grok', label: 'Grok (opcional)', status: 'ok', detail: 'Instalado.'} : {id: 'grok', label: 'Grok (opcional)', status: 'skip', detail: 'No instalado. Puede ayudar con tareas pequeñas.', action: {id: 'installGrok', label: 'Cómo instalarlo'}});
+        const local = await require('../../lib/llm').localStatus({ollamaUrl: cfg().get('ollamaUrl', '')}).catch(() => null);
+        m.ollama = !!(local && local.ollama.running);
+        m.checks.push(m.ollama ? {id: 'ollama', label: 'Ollama (opcional)', status: 'ok', detail: local.ollama.models.length + ' modelos'} : {id: 'ollama', label: 'Ollama (opcional)', status: 'skip', detail: 'Para trabajar en modo privado, sin internet.', action: {id: 'installOllama', label: 'Instalar'}});
+      } catch {}
+      m.checking = false;
+    } else if (step === 'recheck') {
+      return this.welcomeAction('lang', null);
+    } else if (step === 'tools') {
+      m.step = 'mode';
+    } else if (step === 'mode') {
+      if (value === 'private') { await cfg().update('localProvider', 'ollama', G); await this.setPrivate(true); }
+      else if (value === 'apikey') { await cfg().update('brain', 'openrouter', G); await this.saveKey('openrouter'); }
+      else { await cfg().update('privateMode', false, G); await cfg().update('brain', 'claude', G); }
+      m.mode = value; m.step = 'try';
+    } else if (step === 'done' || step === 'skip') {
+      m.status = 'closed'; m.step = 'done';
+      await this.context.globalState.update('arkon.welcomeDone', true);
+    } else if (step === 'try') {
+      m.status = 'closed';
+      await this.context.globalState.update('arkon.welcomeDone', true);
+      this.save();
+      if (value === 'explain') await this.task('/explica de qué trata este proyecto y cómo está organizado');
+      else if (value === 'map') await this.openMap();
+      else if (value === 'look') await this.task('/ver');
+      return;
+    }
+    this.save();
+  }
+
   async saveIdentity(name, email, msgId) {
     if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { vscode.window.showWarningMessage('Arkon: escribe tu nombre y un correo válido.'); return; }
     await gitLib.setIdentity(this.project, name, email);
@@ -142,6 +189,7 @@ class GitFeature {
         if (ok === 'Abrir terminal') term('Arkon · llavero', cmd);
         break;
       }
+      case 'installOllama': await this.installOllama(); break;
       case 'dismiss': if (msg) { msg.status = 'closed'; this.save(); } break;
       case 'fixVerify':
         if (msg && this.state === 'idle') {

@@ -2,7 +2,7 @@
   "name": "duo-ai-local",
   "displayName": "Arkon",
   "description": "%description%",
-  "version": "5.0.1",
+  "version": "5.1.0",
   "publisher": "local-duo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -199,6 +199,36 @@
       {
         "command": "arkon.donate",
         "title": "%contributes.commands.23.title%",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.openMap",
+        "title": "%cmd.openMap%",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.publish",
+        "title": "%cmd.publish%",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.newProject",
+        "title": "%cmd.newProject%",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.timeline",
+        "title": "%cmd.timeline%",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.conversations",
+        "title": "%cmd.conversations%",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.welcome",
+        "title": "%cmd.welcome%",
         "category": "Arkon"
       }
     ],
@@ -636,6 +666,50 @@
           "default": false,
           "scope": "application",
           "description": "%duoAI.allowUnprotectedHelpers.description%"
+        },
+        "duoAI.projectMap": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%duoAI.projectMap.description%"
+        },
+        "duoAI.learnMode": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "%duoAI.learnMode.description%"
+        },
+        "duoAI.notifyPhone": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "%duoAI.notifyPhone.description%"
+        },
+        "duoAI.notifyMinSeconds": {
+          "type": "number",
+          "default": 60,
+          "minimum": 10,
+          "scope": "application",
+          "description": "%duoAI.notifyMinSeconds.description%"
+        },
+        "duoAI.notifyDetail": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "%duoAI.notifyDetail.description%"
+        },
+        "duoAI.notifyServer": {
+          "type": "string",
+          "default": "https://ntfy.sh",
+          "scope": "machine",
+          "description": "%duoAI.notifyServer.description%"
+        },
+        "duoAI.windowWaitSeconds": {
+          "type": "number",
+          "default": 4,
+          "minimum": 2,
+          "maximum": 30,
+          "description": "%duoAI.windowWaitSeconds.description%"
         }
       }
     },

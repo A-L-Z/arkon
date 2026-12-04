@@ -1,5 +1,17 @@
 # Historial de cambios
 
+## 5.1.0
+- **Mapa del proyecto (`/mapa`):** mapa interactivo de qué archivo usa a cuál, qué funciones define cada uno y cuáles llama, con zoom, búsqueda, colores por carpeta y el historial de cambios. Se calcula en tu computadora y se actualiza solo. Claude, Codex y Grok reciben un resumen y la parte que toca cada tarea, en vez de explorar todo el código cada vez.
+- **Varias conversaciones por proyecto:** cambia, renombra o borra conversaciones desde el encabezado. `/nuevo` empieza otra sin borrar la anterior.
+- **Asistente de primer uso:** idioma, revisión de herramientas, forma de trabajar (cuentas, privado o clave propia) y una primera prueba.
+- **Avisos al teléfono:** con la app ntfy, cuando termina una tarea larga y no estás mirando el editor.
+- **`/publicar`:** publica en Vercel, Netlify, GitHub Pages o Railway con tu cuenta. Compila si hace falta, nunca sube archivos con claves y te da el enlace.
+- **Nuevo proyecto desde plantilla:** página web, React con Vite, Next.js, API con Express, API con FastAPI o programa de Python.
+- **`/pruebas`:** escribe pruebas automáticas y las deja pasando (`/test` las ejecuta).
+- **`/linea`:** línea de tiempo del proyecto; vuelve a como estaba antes de cualquier tarea, y se puede deshacer.
+- **Modo aprender** y botón *Explícame los cambios*.
+- **`/ver ventana`:** abre tu app de escritorio y captura su ventana (en Omarchy, solo la ventana activa).
+
 ## 5.0.1 — seguridad
 - Codex trabaja por defecto en **Solo proyecto** (sin internet). **Acceso total** se activa a mano, con un aviso que explica el riesgo.
 - Un repositorio ya no puede cambiar los permisos de Codex, el modo privado, a qué IA se envía el código, los ayudantes ni el flujo de aprobación.

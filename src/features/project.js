@@ -1,5 +1,5 @@
 'use strict';
-const {vscode, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE_SCHEME, COMMAND_HELP, cfg, deco,
+const {vscode, t, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE_SCHEME, COMMAND_HELP, cfg, deco,
   stripAnsi, buildEnv, killTree, runProcess, isUnknownOption, compactNumber, slug,
   skillsLib, gitLib, router, redact, mentionsLib, serversLib, verifyLib, errorsLib, setupLib, commitMsg, agentsLib, docsLib, voiceLib, isArkonEditor} = require('../shared');
 
@@ -124,11 +124,77 @@ class ProjectFeature {
     await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(dir), {forceNewWindow: how === 'new'});
   }
 
+  // ---------- varias conversaciones por proyecto ----------
+  async convNew() {
+    if (!this.project) return;
+    if (this.busy) { vscode.window.showWarningMessage('Arkon: hay una tarea en curso. Espera a que termine para cambiar de conversación.'); return; }
+    if (!this.messages.length) return; // ya estás en una vacía
+    this.persist();
+    this.convId = crypto.randomBytes(4).toString('hex');
+    this.messages = []; this.pending = null; this.paused = false; this.state = 'idle';
+    await this.refreshMarks();
+    this.save();
+  }
+
+  async convSwitch(id) {
+    if (!this.project || id === (this.convId || 'main')) return;
+    if (this.busy) { vscode.window.showWarningMessage('Arkon: hay una tarea en curso. Espera a que termine para cambiar de conversación.'); return; }
+    this.persist();
+    this.convId = id;
+    this.loadConversation();
+    this.paused = false; this.state = this.pending ? 'awaiting' : 'idle';
+    await this.refreshMarks();
+    this.save();
+  }
+
+  async convDelete(id) {
+    const ix = this.convIndex();
+    const e = ix.list.find(c => c.id === id);
+    if (!e) return;
+    const ok = await vscode.window.showWarningMessage('¿Borrar la conversación «' + (e.title || 'sin título') + '»?', {modal: true}, 'Borrar');
+    if (ok !== 'Borrar') return;
+    const file = path.join(this.store, this.key + (id === 'main' ? '' : '.c-' + id) + '.json');
+    if (id === 'main') { try { const s = JSON.parse(fs.readFileSync(file, 'utf8')); fs.writeFileSync(file, JSON.stringify({project: this.project, messages: [], pending: null, contextText: s.contextText || ''}), {mode: 0o600}); } catch {} }
+    else { try { fs.rmSync(file, {force: true}); } catch {} }
+    ix.list = ix.list.filter(c => c.id !== id || id === 'main').map(c => c.id === 'main' && id === 'main' ? {...c, title: '', count: 0, updatedAt: 0} : c);
+    this.saveConvIndex(ix);
+    if (id === (this.convId || 'main')) { this.convId = 'main'; this.loadConversation(); this.state = this.pending ? 'awaiting' : 'idle'; }
+    this.save();
+  }
+
+  /** Lista de conversaciones del proyecto (con renombrar y borrar). */
+  async convPick() {
+    if (!this.project) return;
+    const ix = this.convIndex();
+    const cur = this.convId || 'main';
+    const list = ix.list.filter(c => c.count || c.id === cur).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    const qp = vscode.window.createQuickPick();
+    const tt = s => typeof t === 'function' ? t(s) : s;
+    qp.placeholder = tt('Conversaciones de este proyecto');
+    const del = {iconPath: new vscode.ThemeIcon('trash'), tooltip: tt('Borrar')}, ren = {iconPath: new vscode.ThemeIcon('edit'), tooltip: tt('Renombrar')};
+    qp.items = [{label: '$(add) ' + tt('Nueva conversación'), id: '__new'}, ...list.map(c => ({label: (c.id === cur ? '$(check) ' : '') + (c.title || tt('Conversación sin título')), description: c.count ? c.count + ' ' + tt('mensajes') : '', detail: c.updatedAt ? new Date(c.updatedAt).toLocaleString() : '', id: c.id, buttons: [ren, del]}))];
+    qp.onDidTriggerItemButton(async e => {
+      qp.hide();
+      if (e.button === del) await this.convDelete(e.item.id);
+      else {
+        const name = await vscode.window.showInputBox({prompt: tt('Nombre de la conversación'), value: (list.find(c => c.id === e.item.id) || {}).title || ''});
+        if (name) { const ix2 = this.convIndex(); const x = ix2.list.find(c => c.id === e.item.id); if (x) { x.title = name.slice(0, 60); x.custom = true; this.saveConvIndex(ix2); this.push(); } }
+      }
+    });
+    qp.onDidAccept(async () => {
+      const it = qp.selectedItems[0]; qp.hide();
+      if (!it) return;
+      if (it.id === '__new') await this.convNew(); else await this.convSwitch(it.id);
+    });
+    qp.show();
+  }
+
   async clearHistory() {
     if (this.busy) { vscode.window.showWarningMessage('Arkon: hay una tarea en curso. Detenla antes de empezar una nueva conversación.'); return; }
     if (this.messages.length) {
-      const ok = await vscode.window.showWarningMessage('¿Empezar una nueva conversación? Se borra el historial del chat (la memoria del proyecto se conserva).', {modal: true}, 'Nueva conversación');
-      if (ok !== 'Nueva conversación') return;
+      // La conversación actual se guarda en la lista; se empieza una nueva (nada se borra)
+      await this.convNew();
+      return;
     }
     this.messages = []; this.pending = null; this.paused = false; this.state = 'idle';
     await this.refreshMarks();

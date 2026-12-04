@@ -16,6 +16,7 @@ class HtmlFeature {
 <div class="topbar">
   <button class="project" id="project" title="Cambiar proyecto"><span class="ico" data-icon="folder"></span><span class="project-name" id="projectname">Sin proyecto</span><span class="ico chev" data-icon="chevron"></span></button>
   <span class="branch" id="branch"></span>
+  <button class="convchip hidden" id="convchip" title="Conversaciones de este proyecto"><span class="ico" data-icon="chat"></span><span id="convname"></span><span class="ico chev" data-icon="chevron"></span></button>
   <nav class="seg" aria-label="Vista"><button data-view="chat" class="active">Chat</button><button data-view="skills">Ajustes</button></nav>
 </div>
 <main class="thread" id="thread" aria-live="polite"></main>

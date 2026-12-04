@@ -45,7 +45,7 @@ class Arkon {
 
   get busy() { return this.state === 'planning' || this.state === 'running'; }
   get flowMode() { return cfg().get('flowMode', 'team'); }
-  get accessMode() { return cfg().get('accessMode', 'full'); }
+  get accessMode() { return cfg().get('accessMode', 'workspace'); }
 
   get root() {
     if (this.manualRoot && fs.existsSync(this.manualRoot)) return this.manualRoot;
@@ -162,7 +162,9 @@ class Arkon {
   skills(force) {
     if (!this.skillsCache || force) {
       const disabled = new Set(this.context.globalState.get('arkon.skillsDisabled', []));
-      this.skillsCache = skillsLib.discover(this.project, this.plugins()).map(s => ({...s, enabled: !disabled.has(s.id)}));
+      // Las skills que vienen dentro de un proyecto no se usan hasta que tú las actives (podrían traer instrucciones ajenas)
+      const projOk = new Set(this.context.globalState.get('arkon.skillsProjectEnabled', []));
+      this.skillsCache = skillsLib.discover(this.project, this.plugins()).map(s => ({...s, enabled: s.source === 'Proyecto' ? projOk.has(s.id) : !disabled.has(s.id), fromProject: s.source === 'Proyecto'}));
     }
     return this.skillsCache;
   }
@@ -216,7 +218,7 @@ class Arkon {
       queue: this.queue.map(q => ({id: q.id, text: q.text.slice(0, 140), files: q.attachments.length})), queuePaused: this.queuePaused,
       lang: lang(), langSetting: cfg().get('language', 'auto'), privateMode: this.privateMode, usageLog: this.activeView === 'skills' ? this.usageSummary() : null, brainLabel: this.brain === 'claude' ? '' : (this.brain + ' · ' + this.brainModel(this.brain)),
       ...(this.activeView === 'skills' ? {...this.connectSnapshot(), models: this.modelsSnapshot()} : {commands: this.customCommands().map(c => ({name: c.name, description: c.description, source: c.source}))}),
-      smallAgent: cfg().get('smallTaskAgent', 'auto'), smallResolved: this.agentFor('smallTaskAgent'), planAgent: cfg().get('planExecutor', 'codex'), questionAgent: cfg().get('questionAgent', 'codex')
+      helpersAllowed: this.helpersAllowed, smallAgent: cfg().get('smallTaskAgent', 'auto'), smallResolved: this.agentFor('smallTaskAgent'), planAgent: cfg().get('planExecutor', 'codex'), questionAgent: cfg().get('questionAgent', 'codex')
     });
   }
   imageUri(p) {
@@ -366,6 +368,7 @@ class Arkon {
         case 'loginAgent': this.loginAgent(String(m.id || '')); break;
         case 'setSplitTasks': await cfg().update('splitTasks', !!m.value, vscode.ConfigurationTarget.Global); this.push(); break;
         case 'removeAttachment': this.attachments = this.attachments.filter(a => a.id !== m.id); this.push(); break;
+        case 'setUnprotectedHelpers': await this.setUnprotectedHelpers(!!m.value); break;
         case 'setSmallAgent': await cfg().update('smallTaskAgent', String(m.value || 'auto'), vscode.ConfigurationTarget.Global); this.push(); break;
         case 'setPlanAgent': await cfg().update('planExecutor', String(m.value || 'codex'), vscode.ConfigurationTarget.Global); this.push(); break;
         case 'detectAgents': await this.detectAgents(); break;
@@ -435,11 +438,21 @@ class Arkon {
     this.push();
   }
 
+  /** Grok y los agentes personalizados no tienen modo protegido: se activan solo con permiso explícito. */
+  async setUnprotectedHelpers(on) {
+    if (on) {
+      const ok = await vscode.window.showWarningMessage('Grok y los agentes personalizados se ejecutan sin modo protegido: pueden correr cualquier comando, usar internet y leer archivos fuera del proyecto. Úsalos solo con proyectos de confianza.', {modal: true}, 'Permitir ayudantes');
+      if (ok !== 'Permitir ayudantes') { this.push(); return; }
+    }
+    await cfg().update('allowUnprotectedHelpers', !!on, vscode.ConfigurationTarget.Global);
+    this.push();
+  }
+
   async setAccess(value) {
     if (!['full', 'network', 'workspace'].includes(value)) return;
     if (value === 'full' && !this.context.globalState.get('arkon.fullAccessAck')) {
       const ok = await vscode.window.showWarningMessage(
-        'Con acceso total, Codex puede instalar programas, usar internet y modificar archivos fuera del proyecto sin pedir permiso. Arkon guarda un punto de control para deshacer los cambios dentro del proyecto.',
+        'Con acceso total, Codex puede instalar programas, usar internet y modificar archivos fuera del proyecto sin pedir permiso. Si abres un proyecto que no es tuyo, instrucciones escondidas en sus archivos podrían hacer que lea tus sesiones de Claude o Codex y las envíe por internet. Úsalo solo con proyectos de confianza. Arkon guarda un punto de control para deshacer los cambios dentro del proyecto.',
         {modal: true}, 'Activar acceso total');
       if (ok !== 'Activar acceso total') { this.push(); return; }
       await this.context.globalState.update('arkon.fullAccessAck', true);

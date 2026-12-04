@@ -50,7 +50,10 @@ class FlowFeature {
       else if (['ayuda', 'help', 'comandos'].includes(name)) { this.add('system', lang() === 'en' ? COMMAND_HELP_EN : COMMAND_HELP); return; }
       else {
         const cc = this.expandCustomCommand(name, arg);
-        if (cc) { this.add('system', 'Comando /' + cc.name + ' (' + cc.source + ')', {kind: 'route'}); text = cc.text; }
+        if (cc) {
+          if (!(await this.approveProjectCommand(cc))) { this.add('system', 'Comando /' + cc.name + ' cancelado.', {kind: 'route'}); return; }
+          this.add('system', 'Comando /' + cc.name + ' (' + cc.source + ')', {kind: 'route'}); text = cc.text;
+        }
       }
     }
     const gitSkill = /^(instala|instalar|agrega|agregar|añade|añadir|install)\b.{0,30}\bskills?\b.*?(https:\/\/\S+)/i.exec(text.trim());
@@ -261,8 +264,11 @@ class FlowFeature {
   }
 
   /** Agente elegido en Ajustes para un rol; si no está instalado, Codex. */
+  /** Los ayudantes sin modo protegido solo trabajan con acceso total o si el usuario lo permitió. */
+  get helpersAllowed() { return this.accessMode === 'full' || !!cfg().get('allowUnprotectedHelpers', false); }
+
   agentFor(setting) {
-    if (this.privateMode) return 'codex';
+    if (this.privateMode || !this.helpersAllowed) return 'codex';
     let id = cfg().get(setting, setting === 'smallTaskAgent' ? 'auto' : 'codex');
     // Automático: Grok si está instalado (y no está marcado sin sesión o sin cuota); si no, Codex
     if (id === 'auto') id = (this.agentStatus || {}).grok === true ? 'grok' : 'codex';

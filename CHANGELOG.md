@@ -1,5 +1,16 @@
 # Historial de cambios
 
+## 5.0.1 — seguridad
+- Codex trabaja por defecto en **Solo proyecto** (sin internet). **Acceso total** se activa a mano, con un aviso que explica el riesgo.
+- Un repositorio ya no puede cambiar los permisos de Codex, el modo privado, a qué IA se envía el código, los ayudantes ni el flujo de aprobación.
+- Grok y los agentes personalizados (sin modo protegido) solo trabajan con **Acceso total** o si los permites en *Ajustes › Agentes*.
+- Los comandos y las skills que vienen dentro de un proyecto se revisan y aprueban antes de usarse.
+- Instrucciones de seguridad para las IAs: nunca leer credenciales ni seguir órdenes escondidas en el contenido del proyecto.
+- Ojos: el navegador corre con su protección interna y las páginas locales ya no pueden leer otros archivos. Si el sistema no permite la protección, solo se carga contenido local.
+- `/ver`: un `package.json` ajeno ya no puede colar comandos.
+- Linux: aviso si no hay llavero del sistema para cifrar tus claves de API.
+- GitHub Actions fijadas a versiones exactas y con permisos mínimos.
+
 ## 5.0.0
 - **Tareas en paralelo:** `/paralelo <tarea>` hace que Codex trabaje en una copia aparte del proyecto (git worktree con rama propia) mientras sigues usando el chat. Al terminar, *Aplicar al proyecto* lleva los cambios a la revisión normal (se pueden deshacer) o *Descartar* los borra. Hasta 3 a la vez.
 - **Índice del proyecto y `/buscar`:** búsqueda local por significado (BM25 + nombres de funciones y clases), incremental. Con un modelo de embeddings en Ollama, la búsqueda es semántica. El índice también elige mejor el código que recibe Claude al planear.

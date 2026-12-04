@@ -23,7 +23,7 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1};
  ok(cin.includes('### src/app.js'),'fragmento relevante src/app.js incluido; prompt '+cin.length+' chars');
  ok(cin.includes('estilo-api: Convenciones'),'índice de skills en prompt');
  const xargs=fs.readFileSync('/tmp/t2_codex_args','utf8');
- ok(xargs.includes('danger-full-access') && xargs.includes('--output-last-message'),'codex acceso total: '+xargs.trim());
+ ok(xargs.includes('workspace-write') && !xargs.includes('danger-full-access') && !xargs.includes('network_access') && xargs.includes('--output-last-message'),'por defecto Codex trabaja protegido (solo proyecto, sin internet): '+xargs.trim());
  const xin=fs.readFileSync('/tmp/t2_codex_in','utf8');
  ok(xin.includes('/.arkon/skills/estilo-api/SKILL.md'),'codex recibe ruta de la skill elegida');
  const res=s.messages.find(m=>m.role==='result');ok(res&&res.text.startsWith('**Hecho**'),'resultado desde last-message');

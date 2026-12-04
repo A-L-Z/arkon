@@ -135,6 +135,13 @@ class GitFeature {
       case 'installClaude': case 'installCodex': case 'installGit': case 'installNode': case 'installGrok':
         await vscode.env.openExternal(vscode.Uri.parse(setupLib.INSTALL[id]));
         break;
+      case 'installKeyring': {
+        const cmd = setupLib.KEYRING_CMD();
+        if (!cmd) { vscode.window.showInformationMessage(setupLib.keyringHelp()); break; }
+        const ok = await vscode.window.showInformationMessage('Arkon abrirá una terminal con este comando (te pedirá tu contraseña). Después cierra sesión y vuelve a entrar:\n' + cmd, {modal: true}, 'Abrir terminal');
+        if (ok === 'Abrir terminal') term('Arkon · llavero', cmd);
+        break;
+      }
       case 'dismiss': if (msg) { msg.status = 'closed'; this.save(); } break;
       case 'fixVerify':
         if (msg && this.state === 'idle') {

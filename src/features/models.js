@@ -1,5 +1,5 @@
 'use strict';
-const {vscode, fs, os, cfg, redact, lang, i18n} = require('../shared');
+const {vscode, fs, os, cfg, redact, lang, i18n, setupLib} = require('../shared');
 const llm = require('../../lib/llm');
 
 const G = vscode.ConfigurationTarget.Global;
@@ -89,6 +89,15 @@ class ModelsFeature {
   async saveKey(provider) {
     const p = llm.PROVIDERS[provider];
     if (!p || !p.key) return;
+    // Linux sin llavero: el editor guardaría la clave con una protección débil
+    if (process.platform === 'linux') {
+      const k = await setupLib.keyring().catch(() => ({ok: true}));
+      if (!k.ok && !k.unknown) {
+        const go = await vscode.window.showWarningMessage('No hay un llavero del sistema activo, así que la clave quedaría guardada con una protección débil. ' + setupLib.keyringHelp(), {modal: true}, 'Guardar de todos modos', 'Activar llavero');
+        if (go === 'Activar llavero') { await this.doAction('installKeyring', {}); return; }
+        if (go !== 'Guardar de todos modos') return;
+      }
+    }
     const pick = await vscode.window.showInputBox({prompt: 'Clave de API de ' + p.label + ' (se guarda cifrada en tu computadora)', password: true, ignoreFocusOut: true, placeHolder: 'Pégala aquí · consíguela en ' + p.keyUrl});
     if (!pick) return;
     await this.context.secrets.store('arkon.key.' + provider, pick.trim());

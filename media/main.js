@@ -1267,7 +1267,14 @@
     sq.value = d.questionAgent || 'codex';
     sq.addEventListener('change', () => post('setQuestionAgent', {value: sq.value}));
     lq.append(sq, icon('chevron')); r8.append(t8, lq);
-    ag.append(r6, r7, r8, r9, list2, at, el('div', 'muted small', 'Cada persona usa sus propias cuentas de Claude, Codex y Grok. Arkon no guarda ni comparte credenciales. Las imágenes siempre las analiza Codex.'));
+    const rh = el('div', 'prow'); const th = el('div', 'ptext');
+    th.append(el('div', 'ptitle', 'Permitir ayudantes sin protección'), el('div', 'muted', d.accessMode === 'full'
+      ? 'Con acceso total, Grok y los agentes personalizados ya pueden trabajar.'
+      : 'Grok y los agentes personalizados no tienen modo protegido (pueden ejecutar cualquier comando). Mientras esté apagado, Codex hace su parte de forma protegida.'));
+    const th2 = toggle(!!d.helpersAllowed, () => post('setUnprotectedHelpers', {value: !d.helpersAllowed}), 'Permitir ayudantes sin protección');
+    th2.disabled = d.accessMode === 'full';
+    rh.append(th, th2);
+    ag.append(r6, r7, rh, r8, r9, list2, at, el('div', 'muted small', 'Cada persona usa sus propias cuentas de Claude, Codex y Grok. Arkon no guarda ni comparte credenciales. Las imágenes siempre las analiza Codex.'));
     p.append(ag);
 
     // Skills
@@ -1288,6 +1295,7 @@
       const top = el('div', 'skill-top');
       top.append(el('span', 'skill-name', s2.name), el('span', 'tag', s2.source));
       info.append(top, el('div', 'skill-desc', s2.description || 'Sin descripción'));
+      if (s2.fromProject && !s2.enabled) info.append(el('div', 'skill-desc muted', 'Viene dentro del proyecto: revísala y actívala si confías en ella.'));
       info.addEventListener('click', () => post('skillOpen', {id: s2.id}));
       const acts = el('div', 'skill-acts');
       if (s2.removable) acts.append(toolBtn(null, 'Eliminar', () => post('skillDelete', {id: s2.id})));

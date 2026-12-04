@@ -7,6 +7,14 @@ const {vscode, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE_SCHEME, COM
 class ProjectFeature {
   // ---------- skills ----------
   skillToggle(id) {
+    const sk = this.skills().find(s => s.id === id);
+    if (sk && sk.fromProject) {
+      const on = new Set(this.context.globalState.get('arkon.skillsProjectEnabled', []));
+      if (on.has(id)) on.delete(id); else on.add(id);
+      this.context.globalState.update('arkon.skillsProjectEnabled', [...on]);
+      this.skills(true); this.push();
+      return;
+    }
     const disabled = new Set(this.context.globalState.get('arkon.skillsDisabled', []));
     if (disabled.has(id)) disabled.delete(id); else disabled.add(id);
     this.context.globalState.update('arkon.skillsDisabled', [...disabled]);

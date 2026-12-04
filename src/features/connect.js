@@ -165,7 +165,19 @@ class ConnectFeature {
   expandCustomCommand(name, arg) {
     const c = this.customCommands().find(x => x.name === name);
     if (!c) return null;
-    return {text: commandsLib.expand(c, arg), source: c.source, name: c.name};
+    return {text: commandsLib.expand(c, arg), source: c.source, name: c.name, body: c.body};
+  }
+
+  /** Los comandos que vienen dentro de un proyecto se muestran y se aprueban antes de usarlos la primera vez. */
+  async approveProjectCommand(cc) {
+    if (cc.source !== 'Proyecto') return true;
+    const hash = require('crypto').createHash('sha256').update(cc.body).digest('hex').slice(0, 16);
+    const key = 'arkon.cmdOk.' + this.key + '.' + cc.name;
+    if (this.context.globalState.get(key) === hash) return true;
+    const ok = await vscode.window.showWarningMessage('El comando /' + cc.name + ' viene dentro de este proyecto, no de ti. Revisa lo que le pedirá a la IA:', {modal: true, detail: cc.body.slice(0, 1500) + (cc.body.length > 1500 ? '\n…' : '')}, 'Usar este comando');
+    if (ok !== 'Usar este comando') return false;
+    this.context.globalState.update(key, hash);
+    return true;
   }
 
   connectRefresh() { this.plugins(true); this.customCommands(true); this.skills(true); this.push(); }

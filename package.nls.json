@@ -101,5 +101,6 @@
   "duoAI.language.enumDescriptions.1": "Español",
   "duoAI.language.enumDescriptions.2": "English",
   "duoAI.language.description": "Language of the Arkon interface and of the AI replies.",
-  "untrusted": "Arkon runs agents that change project files and commands, so it only works in trusted folders."
+  "untrusted": "Arkon runs agents that change project files and commands, so it only works in trusted folders.",
+  "duoAI.allowUnprotectedHelpers.description": "Lets Grok and custom agents work even though they have no protected mode (they can run any command). With full access they are already allowed."
 }

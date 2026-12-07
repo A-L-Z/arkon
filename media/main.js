@@ -1574,7 +1574,7 @@
     $('panel').classList.toggle('hidden', view !== 'skills');
     $('composer').classList.toggle('hidden', view !== 'chat');
     const cc = $('convchip');
-    if (cc) { cc.classList.toggle('hidden', !d.conv || (d.conv.count < 2 && !d.messages.length)); if (d.conv) $('convname').textContent = d.conv.title || (d.messages.length ? 'Conversación' : 'Nueva conversación'); }
+    if (cc) { cc.classList.toggle('hidden', !d.conv || (d.conv.count < 2 && !d.messages.length)); if (d.conv) { $('convname').textContent = d.conv.title || (d.messages.length ? 'Conversación' : 'Nueva conversación'); cc.title = (d.conv.title || 'Conversación') + ' — cambiar de conversación'; } }
     const pc = $('privchip');
     if (pc) { pc.classList.toggle('hidden', !d.privateMode); }
     updateComposer();

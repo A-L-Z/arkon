@@ -2,6 +2,7 @@
 if [ "$1" = "--version" ]; then echo "2.1.0 (Claude Code)"; exit 0; fi
 if [ "$1" = "mcp" ]; then echo "$@" >> /tmp/t7_claude_mcp; exit 0; fi
 in=$(cat); echo "$@" >> /tmp/t7_claude_args; echo "---" >> /tmp/t7_claude_args; echo "$in" >> /tmp/t7_claude_in; echo "=====" >> /tmp/t7_claude_in
+if [ -f /tmp/t7_claude_expired ]; then echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"Failed to authenticate: this login reached its time limit and cannot be renewed. Run claude auth login to sign in again\"}"; exit 1; fi
 if echo "$@" | grep -q "Read,Grep,Glob" && [ -f /tmp/t7_maxturns ]; then echo '{"type":"result","subtype":"error_max_turns","is_error":true,"result":"","usage":{"input_tokens":4000,"output_tokens":50}}'; exit 1; fi
 if echo "$in" | grep -q "palabra OK"; then echo '{"type":"result","is_error":false,"result":"OK","usage":{"input_tokens":20,"output_tokens":2}}'; exit 0; fi
 if echo "$in" | grep -q "SUBTAREAS:"; then

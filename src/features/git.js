@@ -168,7 +168,7 @@ class GitFeature {
         break;
       case 'openScm': await vscode.commands.executeCommand('workbench.view.scm'); break;
       case 'openSetup': this.activeView = 'skills'; await this.runSetup(false); break;
-      case 'loginClaude': term('Arkon · Claude', cfg().get('claudeCommand', 'claude')); break;
+      case 'loginClaude': term('Arkon · Claude', cfg().get('claudeCommand', 'claude') + ' auth login'); break;
       case 'loginCodex': term('Arkon · Codex', cfg().get('codexCommand', 'codex') + ' login'); break;
       case 'flowDirect': await cfg().update('flowMode', 'direct', vscode.ConfigurationTarget.Global); this.push(); break;
       case 'stopServers': this.stopServers(); break;

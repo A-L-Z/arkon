@@ -106,5 +106,15 @@ W(path.join(PROJ,'helpers.py'),'def limpiar(s):\n    return s.strip()\n');
  ok(fl.includes('main.py') && fl.includes('.gitignore') && /\.env/.test(R(nd+'/.gitignore')),'crea el proyecto desde la plantilla, con .gitignore que protege claves');
  let threw=false;try{tp.create('python',nd,'x')}catch{threw=true}
  ok(threw,'no sobrescribe una carpeta existente');
+ // Sesión de Claude vencida: se explica y Codex sigue con la tarea
+ const er=require(process.env.ARKON_ROOT+'/lib/errors.js').explain('Failed to authenticate: this login reached its time limit and cannot be renewed. Run claude auth login to sign in again');
+ ok(er && /sesión válida/.test(er.title) && er.actions[0].id==='loginClaude','reconoce la sesión vencida de Claude y ofrece iniciar sesión');
+ fs.writeFileSync('/tmp/t7_claude_expired','1'); vscode._conf.flowMode='approve';
+ fs.writeFileSync('/tmp/t7_codex_in','');
+ await p.handle({type:'task',text:'agrega una sección de contacto con formulario y validación en la página principal'});
+ fs.rmSync('/tmp/t7_claude_expired',{force:true}); vscode._conf.flowMode='direct';
+ const ms=snap().messages;
+ ok(ms.some(m=>m.kind==='error' && /sesión válida/.test(m.text)) && ms.some(m=>/Codex hace la tarea directamente/.test(m.text)),'si la sesión de Claude venció, avisa y Codex sigue con la tarea');
+ ok(/sección de contacto/.test(R('/tmp/t7_codex_in')),'Codex recibió la tarea');
  process.exit();
 })().catch(e=>{console.log('FAIL excepción '+e.stack);process.exit(1)});

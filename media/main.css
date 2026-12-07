@@ -453,3 +453,15 @@ a.btn { text-decoration: none; display: inline-block; }
 .notifytopic { font-family: var(--vscode-editor-font-family, monospace); font-size: 13px; padding: 4px 8px; border-radius: 4px; background: var(--vscode-textCodeBlock-background, rgba(127,127,127,.1)); user-select: all; }
 .vista-shot.ventana { flex: 1 1 auto; max-width: 100%; }
 .pub-url { font-family: var(--vscode-editor-font-family, monospace); font-size: 13px; padding: 6px 8px; border-radius: 4px; background: var(--vscode-textCodeBlock-background, rgba(127,127,127,.1)); overflow-wrap: anywhere; user-select: all; }
+
+/* Panel angosto: el nombre del proyecto tiene prioridad; los títulos de Ajustes no se cortan */
+.psection-head { flex-wrap: wrap; }
+.psection-head h3 { flex-shrink: 0; white-space: nowrap; }
+.psection-head .muted { white-space: normal; overflow: visible; text-overflow: clip; flex: 1 1 140px; text-align: right; }
+@media (max-width: 460px) {
+  .convchip #convname, .convchip .chev { display: none; }
+  .convchip { max-width: none; flex-shrink: 0; }
+  .branch { max-width: 70px; }
+  .project { flex-shrink: 0; max-width: 45%; }
+  .psection-head .muted { text-align: left; flex-basis: 100%; }
+}

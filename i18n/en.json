@@ -956,5 +956,7 @@
   "La tarea necesita tu ayuda": "The task needs your help",
   "Tarea en paralelo lista": "Parallel task ready",
   "Prueba de avisos": "Notification test",
-  "Tarea terminada": "Task finished"
+  "Tarea terminada": "Task finished",
+  "Tu sesión de Claude venció. Pulsa «Iniciar sesión en Claude»: se abre una terminal con «claude auth login» y el navegador para autorizar. Mientras tanto, Codex sigue con tus tareas.": "Your Claude session expired. Click «Sign in to Claude»: a terminal opens with «claude auth login» and the browser to authorize. Meanwhile, Codex keeps working on your tasks.",
+  "Claude no está disponible ahora; Codex hace la tarea directamente.": "Claude isn't available right now; Codex does the task directly."
 }

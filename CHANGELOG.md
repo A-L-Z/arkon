@@ -1,5 +1,9 @@
 # Historial de cambios
 
+## 5.1.1
+- Si la sesión de Claude venció, Arkon lo explica, el botón abre `claude auth login` y Codex sigue con la tarea en lugar de detenerse.
+- El encabezado del chat y los títulos de Ajustes se adaptan mejor cuando el panel es angosto.
+
 ## 5.1.0
 - **Mapa del proyecto (`/mapa`):** mapa interactivo de qué archivo usa a cuál, qué funciones define cada uno y cuáles llama, con zoom, búsqueda, colores por carpeta y el historial de cambios. Se calcula en tu computadora y se actualiza solo. Claude, Codex y Grok reciben un resumen y la parte que toca cada tarea, en vez de explorar todo el código cada vez.
 - **Varias conversaciones por proyecto:** cambia, renombra o borra conversaciones desde el encabezado. `/nuevo` empieza otra sin borrar la anterior.

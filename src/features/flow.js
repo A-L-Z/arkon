@@ -140,6 +140,11 @@ class FlowFeature {
     }
     if (flow === 'direct') { await this.runCodex({...job, plan: null, skills: []}); return; }
     const ok = await this.plan(text, text, {model, mentionsText: job.mentionsText, images: job.readFiles, docs: job.docs, codexImages: images, history: repeated ? this.recentAttempts() : ''});
+    if (ok === 'unavailable') {
+      this.add('system', 'Claude no está disponible ahora; Codex hace la tarea directamente.', {kind: 'route'});
+      await this.runCodex({...job, plan: null, skills: [], agent: 'codex'});
+      return;
+    }
     if (ok === 'maxturns') {
       this.add('system', 'Claude no terminó de revisar los archivos adjuntos a tiempo. Codex trabaja directamente con ellos.', {kind: 'route'});
       await this.runCodex({...job, plan: null, skills: [], agent: 'codex'});
@@ -355,6 +360,9 @@ class FlowFeature {
       if (id !== this.runId) return false;
       this.state = 'idle'; this.progress = '';
       if (/error_max_turns/.test(e.message) && opts.images && opts.images.length) return 'maxturns';
+      // Claude sin sesión o sin cuota: se avisa una vez y Codex hace la tarea para no dejarte esperando
+      const ex = errorsLib.explain(String(e.message || ''));
+      if (ex && /sesión válida|límite de uso/.test(ex.title) && this.brain === 'claude') { this.fail('Claude no pudo generar el plan', e); return 'unavailable'; }
       this.fail('Claude no pudo generar el plan', e);
       return false;
     } finally { if (id === this.runId) this.push(); }

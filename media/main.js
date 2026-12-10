@@ -13,6 +13,7 @@
     search: '<svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>',
     terminal: '<svg viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11z"/><path d="m5 6.5 2 1.5-2 1.5M8.5 10h2.5"/></svg>',
     heart: '<svg viewBox="0 0 16 16"><path d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 4.6a3 3 0 0 1 6 1.6C14 10 8 13.5 8 13.5Z"/></svg>',
+    chip: '<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6.5 1.5v2.5M9.5 1.5v2.5M6.5 12v2.5M9.5 12v2.5M1.5 6.5H4M1.5 9.5H4M12 6.5h2.5M12 9.5h2.5"/></svg>',
     eye: '<svg viewBox="0 0 16 16"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></svg>',
     arrowUp: '<svg viewBox="0 0 16 16"><path d="M8 13V3.5M3.75 7.5 8 3.25l4.25 4.25"/></svg>',
     stop: '<svg viewBox="0 0 16 16"><rect x="4.25" y="4.25" width="7.5" height="7.5" rx="1" fill="currentColor" stroke="none"/></svg>',
@@ -1189,9 +1190,40 @@
     if (md) {
       const ms = section('Modelos', 'Quién planea y responde');
       const rp = el('div', 'prow'); const tp = el('div', 'ptext');
-      tp.append(el('div', 'ptitle', 'Modo privado'), el('div', 'muted', 'Todo con un modelo en tu computadora: planear, responder y programar (Codex en modo local). Nada del proyecto sale a internet.'));
+      tp.append(el('div', 'ptitle', 'Modo privado'), el('div', 'muted', 'Todo con un modelo en tu computadora: planear, responder y programar. Nada del proyecto sale a internet.'));
       rp.append(tp, toggle(md.privateMode, () => post('setPrivate', {value: !md.privateMode}), 'Modo privado'));
       ms.append(rp);
+      // Tu equipo: qué modelo cabe sin trabarlo
+      const mc = md.machine;
+      if (mc) {
+        const box = el('div', 'machine');
+        const head = el('div', 'machine-head');
+        head.append(icon('chip'), el('span', 'ptitle', 'Tu equipo'), el('span', 'machine-tier', mc.tier));
+        box.append(head, el('div', 'muted', mc.reason));
+        const recs = el('div', 'machine-recs');
+        for (const [label, model, size] of [['Programar', mc.agent, mc.sizes.agent], ['Autocompletar', mc.complete, mc.sizes.complete]]) {
+          const r = el('div', 'machine-rec');
+          r.append(el('span', 'muted', label), el('code', null, model + (size ? ' · ' + size : '')));
+          recs.append(r);
+        }
+        box.append(recs);
+        if (mc.heavy) box.append(el('div', 'machine-warn', 'El modelo elegido es más grande de lo que conviene para este equipo; puede ponerse lento.'));
+        const bt = el('div', 'rowbtns');
+        bt.append(button('Preparar IA local', 'btn primary', () => post('localSetup'), 'Descarga los modelos recomendados y los deja listos'));
+        box.append(bt);
+        ms.append(box);
+        const rlg = el('div', 'prow'); const tlg = el('div', 'ptext');
+        tlg.append(el('div', 'ptitle', 'Modo ligero'), el('div', 'muted', 'Deja núcleos libres, usa menos memoria y descarga el modelo a los pocos minutos sin uso. El autocompletado espera mientras la IA local trabaja.'));
+        rlg.append(tlg, toggle(mc.light, () => post('setLocalLight', {value: !mc.light}), 'Modo ligero'));
+        ms.append(rlg);
+        const rag = el('div', 'prow'); const tag = el('div', 'ptext');
+        tag.append(el('div', 'ptitle', 'Quién programa en modo privado'), el('div', 'muted', 'El agente de Arkon divide la tarea en pasos cortos y revisa cada cambio: rinde mucho mejor con modelos pequeños. Codex local conviene con modelos grandes como gpt-oss.'));
+        const la = el('label', 'picker boxed'); const sa = el('select');
+        [['auto', 'Automático'], ['arkon', 'Agente de Arkon'], ['codex', 'Codex local']].forEach(([v, l]) => { const o = el('option', null, l); o.value = v; sa.append(o); });
+        sa.value = mc.agentMode;
+        sa.addEventListener('change', () => post('setLocalAgent', {value: sa.value}));
+        la.append(sa, icon('chevron')); rag.append(tag, la); ms.append(rag);
+      }
       // Cerebro
       const rb = el('div', 'prow'); const tb = el('div', 'ptext');
       tb.append(el('div', 'ptitle', 'Planear y responder con'), el('div', 'muted', md.privateMode ? 'En modo privado se usa el modelo local.' : 'Claude usa tu suscripción. Los demás usan tu modelo local o tu propia clave de API.'));

@@ -127,6 +127,7 @@ class CodexFeature {
     let agentId = job.agent || 'codex';
     let agentName = agentId === 'codex' ? 'Codex' : ((agentsLib.find(cfg(), agentId) || {}).name || 'Codex');
     if (agentId !== 'codex' && !agentsLib.find(cfg(), agentId)) { agentId = 'codex'; agentName = 'Codex'; }
+    if (agentId === 'codex' && this.useLocalAgent()) agentName = 'IA local';
     let lastAgent = agentName;
 
     while (true) {
@@ -199,7 +200,7 @@ class CodexFeature {
           this.add('changes', '', {base, files, status: 'pending', task: job.task, add, del});
           this.mapRecord(job.task, files, base);
           ctx.appendMemory(this.memoryFile, new Date().toISOString().slice(0, 10) + ' · ' + job.task.slice(0, 120) + ' → ' + files.slice(0, 8).map(f => f.path).join(', '));
-        } else if (!error) this.notice('Codex no modificó archivos del proyecto.');
+        } else if (!error) this.notice(lastAgent + ' no modificó archivos del proyecto.');
       } catch (e) { this.notice('No se pudieron calcular los cambios: ' + e.message.slice(0, 200)); }
     }
     this.detectUrls(lastResult);
@@ -211,8 +212,10 @@ class CodexFeature {
   /** Una ejecución de Codex. Devuelve {result, error}. */
   async codexOnce(job, token) {
     const t0 = Date.now();
-    const out = await this.codexOnceInner(job, token);
-    this.logUsage(this.privateMode ? 'Codex (local)' : 'Codex', {tokens: out.tokens || 0, ms: Date.now() - t0});
+    // IA local pequeña: el agente de Arkon trabaja paso a paso (Codex --oss la satura con instrucciones largas)
+    const local = this.useLocalAgent() && !job.visualReview;
+    const out = local ? await this.localAgentOnce(job, token) : await this.codexOnceInner(job, token);
+    this.logUsage(local ? 'IA local' : this.privateMode ? 'Codex (local)' : 'Codex', {tokens: out.tokens || 0, ms: Date.now() - t0});
     return out;
   }
 

@@ -48,6 +48,8 @@ Al abrir Arkon por primera vez, un asistente revisa todo lo anterior y te ayuda 
 
 **IAs locales y modo privado.** Arkon detecta Ollama y LM Studio, descarga modelos con un botón y puede planear y responder con ellos. En modo privado todo se hace en tu computadora. También admite tus propias claves de OpenRouter, Gemini y DeepSeek, guardadas cifradas.
 
+**IA local ligera.** Arkon revisa tu equipo y te recomienda el modelo que cabe sin ponerlo lento: en una Mac de 8 GB, `qwen2.5-coder:3b`; en una de 16 GB, el de 7B. Con modelos pequeños programa el agente de Arkon: elige los archivos, divide la tarea en pasos cortos, cambia un archivo a la vez, revisa la sintaxis y le devuelve al modelo cualquier error para que lo corrija. El modo ligero deja núcleos libres y descarga el modelo cuando no lo usas. *Ajustes › Modelos › Preparar IA local* lo instala todo.
+
 **Funciones de editor.** Autocompletado con Tab usando un modelo local, edición en línea con `Ctrl+Alt+K` y revisión de código con `/pr`.
 
 **Mapa del proyecto.** `/mapa` muestra qué archivo usa a cuál, qué funciones define cada uno y qué cambió en cada tarea. Las IAs lo consultan antes de trabajar: saben qué se conecta con qué sin releer todo el código.

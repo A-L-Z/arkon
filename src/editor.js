@@ -3,6 +3,7 @@
 const {vscode, t} = require('./shared');
 const path = require('path');
 const llm = require('../lib/llm');
+const hardware = require('../lib/hardware');
 const {isSecretFile} = require('../lib/mentions');
 const {redact} = require('../lib/secrets');
 
@@ -59,6 +60,8 @@ function createAutocomplete(context) {
   const provider = {
     async provideInlineCompletionItems(doc, pos, ctx, token) {
       if (cfg().get('autocomplete', 'auto') === 'off') return null;
+      // Modo ligero: mientras la IA local hace una tarea, el autocompletado espera (no compiten por la memoria)
+      if (hardware.busy.local && cfg().get('localLight', true) !== false) return null;
       if (doc.uri.scheme !== 'file' && doc.uri.scheme !== 'untitled') return null;
       if (isSecretFile(path.basename(doc.fileName)) || doc.lineCount > 20000) return null;
       await refresh(false);
@@ -77,7 +80,9 @@ function createAutocomplete(context) {
       const ac = new AbortController();
       token.onCancellationRequested(() => ac.abort());
       try {
-        const out = await llm.complete({provider: 'ollama', model, prefix: redact(prefix).text, suffix: redact(suffix).text, cfg: {ollamaUrl: cfg().get('ollamaUrl', '')}, signal: ac.signal});
+        const hw = await hardware.cached();
+        const ollama = hw ? hardware.ollamaOptions(hw, {light: cfg().get('localLight', true) !== false, ctx: 4096}) : null;
+        const out = await llm.complete({provider: 'ollama', model, prefix: redact(prefix).text, suffix: redact(suffix).text, cfg: {ollamaUrl: cfg().get('ollamaUrl', '')}, signal: ac.signal, ollama});
         if (token.isCancellationRequested) return null;
         const text = cleanSuggestion(out, suffix);
         if (!text.trim()) return null;

@@ -48,7 +48,17 @@ class ModelsFeature {
     const ac = new AbortController();
     this.brainAbort = ac;
     try {
-      const r = await llm.chat({provider, model, key, system, prompt: redact(prompt + extra + (prompt.includes('LANGUAGE: the user reads English') ? '' : i18n.replyInstruction(lang()))).text, cfg: this.llmCfg(), signal: ac.signal, timeoutMs: cfg().get('claudeTimeoutMinutes', 10) * 60000});
+      const text = redact(prompt + extra + (prompt.includes('LANGUAGE: the user reads English') ? '' : i18n.replyInstruction(lang()))).text;
+      const timeoutMs = cfg().get('claudeTimeoutMinutes', 10) * 60000;
+      let r;
+      if (llm.PROVIDERS[provider].local) {
+        // Modelo local: contexto acotado y núcleos libres para que el equipo no se ponga lento
+        await this.hardwareInfo();
+        const ollama = provider === 'ollama' ? this.localOllama() : null;
+        const budget = ollama ? Math.floor(ollama.options.num_ctx * 2.6) : 24000;
+        const msg = text.length > budget ? text.slice(0, Math.floor(budget * 0.35)) + '\n…\n' + text.slice(-Math.floor(budget * 0.6)) : text;
+        r = await llm.chatLocal({provider, model, messages: [{role: 'system', content: system}, {role: 'user', content: msg}], ollama, cfg: this.llmCfg(), signal: ac.signal, timeoutMs});
+      } else r = await llm.chat({provider, model, key, system, prompt: text, cfg: this.llmCfg(), signal: ac.signal, timeoutMs});
       this.logUsage(llm.PROVIDERS[provider].label, {tokens: r.tokens || 0});
       if (!r.text) throw new Error(llm.PROVIDERS[provider].label + ' devolvió una respuesta vacía.');
       return {text: r.text, tokens: 0, cost: 0, provider: llm.PROVIDERS[provider].label + ' · ' + model, apiTokens: r.tokens};
@@ -60,6 +70,7 @@ class ModelsFeature {
   }
 
   async modelsRefresh() {
+    await this.hardwareInfo();
     try { this.localInfo = await llm.localStatus(this.llmCfg()); } catch { this.localInfo = null; }
     await this.refreshKeys();
     this.push();

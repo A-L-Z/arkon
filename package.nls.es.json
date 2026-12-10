@@ -115,5 +115,12 @@
   "duoAI.notifyMinSeconds.description": "Duración mínima de una tarea (segundos) para avisar al teléfono.",
   "duoAI.notifyDetail.description": "Incluir el texto de la tarea en el aviso (pasa por el servidor de ntfy).",
   "duoAI.notifyServer.description": "Servidor de ntfy (puedes usar el tuyo).",
-  "duoAI.windowWaitSeconds.description": "Segundos que /ver ventana espera a que aparezca la ventana antes de capturarla."
+  "duoAI.windowWaitSeconds.description": "Segundos que /ver ventana espera a que aparezca la ventana antes de capturarla.",
+  "config.localAgent": "Quién programa en modo privado. Automático: el agente de Arkon con modelos pequeños (menos de 20B) y Codex local con modelos grandes como gpt-oss.",
+  "config.localAgent.auto": "Según el tamaño del modelo",
+  "config.localAgent.arkon": "Agente de Arkon: pasos cortos, un archivo a la vez, con revisión de cada cambio",
+  "config.localAgent.codex": "Codex en modo local (--oss)",
+  "config.localLight": "Modo ligero para la IA local: deja núcleos libres, acota la memoria y descarga el modelo a los pocos minutos sin uso.",
+  "config.localContext": "Tamaño del contexto del modelo local en tokens. 0 = el recomendado para tu equipo.",
+  "config.localAttempts": "Intentos por paso cuando la IA local se equivoca (bloques que no coinciden o errores de sintaxis)."
 }

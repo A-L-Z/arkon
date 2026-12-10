@@ -8,6 +8,7 @@ Set the language in *Settings › Language* (Auto, Español, English). AI replie
 - **Eyes:** after visual changes, Arkon screenshots the app on desktop, tablet and mobile, records console/network errors and horizontal overflow, and Codex fixes what looks wrong. `/ver` also runs terminal programs and shows their output.
 - **Claude Code & Codex compatible:** install skills from GitHub (`/skill <url>`), set up MCP connectors once for both (`/conector`), reuse your Claude Code plugins and custom `/commands`, unify AGENTS.md and CLAUDE.md.
 - **Local AI & private mode:** detect Ollama/LM Studio, download models with one click, plan and code locally; or bring your own OpenRouter, Gemini or DeepSeek key (stored encrypted).
+- **Lightweight local AI:** Arkon checks your computer and recommends a model that won't slow it down (`qwen2.5-coder:3b` on an 8 GB Mac, 7B on 16 GB). With small models, Arkon's own agent picks the files, splits the task into short steps, edits one file at a time, checks syntax and feeds any error back to the model. Light mode leaves CPU cores free and unloads the model when idle.
 - **Editor features:** local Tab autocomplete, inline edit (`Ctrl+Alt+K`), code review (`/pr`), semantic code search (`/buscar`), parallel tasks in separate git worktrees (`/paralelo`).
 - **Safety:** your own accounts, keys never leave your machine, `.env` and key files are never sent, every change can be undone, updates are verified with SHA-256.
 

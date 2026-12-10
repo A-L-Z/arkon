@@ -288,7 +288,7 @@ class Arkon {
       notify: this.activeView === 'skills' ? {on: cfg().get('notifyPhone', false), topic: this.context.globalState.get('arkon.notifyTopic') || '', detail: cfg().get('notifyDetail', false), min: cfg().get('notifyMinSeconds', 60)} : null,
       toggles: {projectMap: cfg().get('projectMap', true), learnMode: cfg().get('learnMode', false)},
       lang: lang(), langSetting: cfg().get('language', 'auto'), privateMode: this.privateMode, usageLog: this.activeView === 'skills' ? this.usageSummary() : null, brainLabel: this.brain === 'claude' ? '' : (this.brain + ' · ' + this.brainModel(this.brain)),
-      ...(this.activeView === 'skills' ? {...this.connectSnapshot(), models: this.modelsSnapshot()} : {commands: this.customCommands().map(c => ({name: c.name, description: c.description, source: c.source}))}),
+      ...(this.activeView === 'skills' ? {...this.connectSnapshot(), models: {...this.modelsSnapshot(), machine: this.localSnapshot()}} : {commands: this.customCommands().map(c => ({name: c.name, description: c.description, source: c.source}))}),
       helpersAllowed: this.helpersAllowed, smallAgent: cfg().get('smallTaskAgent', 'auto'), smallResolved: this.agentFor('smallTaskAgent'), planAgent: cfg().get('planExecutor', 'codex'), questionAgent: cfg().get('questionAgent', 'codex')
     });
   }
@@ -402,6 +402,9 @@ class Arkon {
         case 'saveKey': await this.saveKey(String(m.provider || '')); break;
         case 'deleteKey': await this.deleteKey(String(m.provider || '')); break;
         case 'modelPull': await this.modelPull(String(m.name || '')); break;
+        case 'localSetup': await this.localSetup(); break;
+        case 'setLocalLight': await this.setLocalLight(!!m.value); break;
+        case 'setLocalAgent': await this.setLocalAgentMode(String(m.value || '')); break;
         case 'modelPullCancel': this.modelPullCancel(); break;
         case 'modelsRefresh': await this.modelsRefresh(); break;
         case 'installOllama': await this.installOllama(); break;
@@ -543,7 +546,7 @@ class Arkon {
 
 }
 
-const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models', 'parallel', 'search', 'map', 'ship'];
+const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models', 'parallel', 'search', 'map', 'ship', 'local'];
 for (const name of FEATURES) {
   const Feature = require('./features/' + name);
   for (const [key, d] of Object.entries(Object.getOwnPropertyDescriptors(Feature.prototype))) {

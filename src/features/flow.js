@@ -82,6 +82,14 @@ class FlowFeature {
     const smallAgent = this.flowMode !== 'team' && images.length ? 'codex' : this.agentFor('smallTaskAgent');
     // Preguntas: se responden en el chat, sin crear ni modificar archivos
     if (this.isQuestion(text)) { await this.answer(job); return; }
+    // IA local pequeña: sin plan aparte; el agente de Arkon divide la tarea en pasos cortos y la hace
+    if (this.useLocalAgent()) {
+      const label = 'IA local (' + cfg().get('localModel', '') + ') → Arkon divide la tarea en pasos y revisa cada cambio' + (mctx.labels.length ? ' · contexto: ' + mctx.labels.join(', ') : '');
+      this.route = {size: 'small', label};
+      this.add('system', label, {kind: 'route'});
+      await this.runCodex({...job, plan: null, skills: [], agent: 'codex'});
+      return;
+    }
     let flow = this.flowMode;
     let model = cfg().get('claudeModel', 'sonnet');
     // Continuación de la tarea anterior: se retoma la sesión de Codex sin repetir contexto

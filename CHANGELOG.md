@@ -1,5 +1,14 @@
 # Historial de cambios
 
+## 5.2.0 — IA local ligera
+- **Tu equipo:** Arkon revisa la memoria, los núcleos y si hay chip M de Apple o tarjeta NVIDIA, y recomienda el modelo que cabe sin trabar la computadora (de 1.5B en equipos modestos a 30B en los potentes). *Preparar IA local* lo descarga y lo deja listo con un botón.
+- **Agente de Arkon para modelos pequeños:** en modo privado, con modelos de menos de 20B, Arkon ya no usa Codex `--oss` (sus instrucciones largas ahogan a un modelo pequeño). Ahora Arkon elige los archivos con el índice y el mapa del proyecto, el modelo divide la tarea en pocos pasos con respuesta obligada a un esquema JSON, y cada paso cambia un solo archivo con bloques cortos de buscar y reemplazar.
+- **Revisión de cada cambio:** Arkon aplica los bloques aunque la sangría no coincida, revisa la sintaxis (JavaScript, JSON, Python y CSS) y, si algo falla, le devuelve al modelo el error exacto para que lo corrija. Si la verificación del proyecto falla, la IA local recibe la salida y la corrige.
+- **Modo ligero** (encendido por defecto): deja núcleos libres, acota la memoria del modelo, lo descarga a los pocos minutos sin uso y pausa el autocompletado mientras la IA local trabaja.
+- **Recetas:** esqueletos para lo más común (componentes de React, rutas de Express o FastAPI, formularios, páginas) para que el modelo solo complete.
+- La IA local nunca ejecuta comandos, no escribe fuera del proyecto y no toca archivos con secretos ni configuraciones que se ejecutan solas (`.vscode`, `.husky`, flujos de GitHub Actions).
+- Ajustes nuevos: `localAgent`, `localLight`, `localContext`, `localAttempts`.
+
 ## 5.1.1
 - Si la sesión de Claude venció, Arkon lo explica, el botón abre `claude auth login` y Codex sigue con la tarea en lugar de detenerse.
 - El encabezado del chat y los títulos de Ajustes se adaptan mejor cuando el panel es angosto.

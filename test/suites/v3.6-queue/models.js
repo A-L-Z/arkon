@@ -11,6 +11,8 @@ const srv=http.createServer((req,res)=>{let b='';req.on('data',d=>b+=d);req.on('
   if(req.url==='/v1/chat/completions'){const j=JSON.parse(b);const q=j.messages[j.messages.length-1].content;
     const sys=(j.messages[0]||{}).content||'';const text=/asistente de Arkon/.test(sys)?'Respuesta local: el proyecto usa Node.':'## Resumen\nPlan local.\n\n## Archivos\n- `src/app.js` — editar\n\n## Pasos\n1. Cambiar el color.';
     res.end(JSON.stringify({choices:[{message:{content:'<think>pensando</think>'+text}}],usage:{prompt_tokens:100,completion_tokens:20}}));return}
+  if(req.url==='/api/chat'){const j=JSON.parse(b);const sys=(j.messages[0]||{}).content||'';const text=/asistente de Arkon/.test(sys)?'Respuesta local: el proyecto usa Node.':'## Resumen\nPlan local.\n\n## Archivos\n- `src/app.js` — editar\n\n## Pasos\n1. Cambiar el color.';
+    res.end(JSON.stringify({message:{content:'<think>pensando</think>'+text},prompt_eval_count:100,eval_count:20}));return}
   if(req.url==='/api/generate'){const j=JSON.parse(b);res.end(JSON.stringify({response:j.suffix!==undefined&&j.prompt.endsWith('return ')?'a + b;':''}));return}
   res.statusCode=404;res.end('{}');});});
 srv.listen(0,'127.0.0.1',async()=>{
@@ -36,9 +38,9 @@ srv.listen(0,'127.0.0.1',async()=>{
   await p.handle({type:'view',view:'chat'});
   fs.writeFileSync(path.join(process.env.PROJ,'.env.local.txt'),'');
   await p.handle({type:'task',text:'cambia el color del encabezado a gris oscuro y agrega una sombra suave; usa la clave sk-live-abcdef1234567890XYZ para probar'});
-  const call=seen.filter(s=>s.url==='/v1/chat/completions').pop();
+  const call=seen.filter(s=>s.url==='/api/chat').pop();
   const body=call&&JSON.parse(call.body);
-  ok(body && body.model==='qwen-test:7b','el plan se pide al modelo local');
+  ok(body && body.model==='qwen-test:7b' && body.keep_alive && body.options.num_ctx>0,'el plan se pide al modelo local (con modo ligero)');
   ok(call && !call.body.includes('sk-live-abcdef1234567890XYZ'),'los secretos se ocultan también para el modelo local');
   const plan=snap().messages.filter(m=>m.role==='plan').pop();
   ok(plan && /Plan local/.test(plan.text) && !/pensando/.test(plan.text),'el plan local aparece (sin el razonamiento interno)');
@@ -49,6 +51,7 @@ srv.listen(0,'127.0.0.1',async()=>{
   const ans=snap().messages.filter(m=>m.role==='answer').pop();
   ok(ans && /Respuesta local/.test(ans.text) && /qwen-test/.test(ans.agent),'la pregunta la responde el modelo local');
   // Modo privado: Codex con --oss en todas sus llamadas
+  vscode._conf.localAgent='codex';
   await p.handle({type:'setPrivate',value:true});
   ok(snap().privateMode===true,'modo privado activado');
   vscode._conf.flowMode='direct';
@@ -58,6 +61,7 @@ srv.listen(0,'127.0.0.1',async()=>{
   ok(args.length>0 && args.every(a=>/--oss/.test(a) && /-m qwen-test:7b/.test(a)),'Codex corre con --oss y el modelo local');
   ok(!snap().messages.some(m=>m.kind==='route'&&/→ Grok|Grok (hace|se encarga)/.test(m.text)) && R('/tmp/t7_grok_in')==='','los ayudantes en la nube quedan en pausa');
   await p.handle({type:'setPrivate',value:false});
+  vscode._conf.localAgent='auto';
   // Descargar un modelo
   await p.handle({type:'view',view:'skills'});
   await p.handle({type:'modelPull',name:'nuevo:1b'});

@@ -122,5 +122,19 @@
   "config.localAgent.codex": "Codex in local mode (--oss)",
   "config.localLight": "Light mode for local AI: leaves CPU cores free, limits memory and unloads the model after a few idle minutes.",
   "config.localContext": "Context size of the local model in tokens. 0 = the recommended size for your computer.",
-  "config.localAttempts": "Attempts per step when the local AI makes a mistake (blocks that don't match or syntax errors)."
+  "config.localAttempts": "Attempts per step when the local AI makes a mistake (blocks that don't match or syntax errors).",
+  "virtual": "For GitHub projects opened online, the AIs work on a temporary copy.",
+  "cmd.githubProjects": "GitHub projects",
+  "cmd.githubPush": "Push changes to GitHub (online project)",
+  "cmd.security": "Security review",
+  "cmd.design": "Design direction",
+  "config.securityCheck": "Check the security of what the AIs change after every task and before publishing.",
+  "config.securityRules": "Give Claude, Codex and the local AI secure-coding rules for the project.",
+  "config.securityDeps": "In /seguridad, check dependencies against the public OSV database (only package names and versions are sent).",
+  "config.osvUrl": "OSV API address (empty = https://api.osv.dev).",
+  "config.versionsContext": "Tell the AIs the exact versions the project uses and flag obsolete libraries or functions.",
+  "config.designRules": "In visual tasks, give the AIs the project's design direction and rules so it doesn't look AI-made.",
+  "config.designAudit": "The Eyes rate the page design (fonts, contrast, small buttons, repeated blocks).",
+  "config.githubApiUrl": "GitHub Enterprise API address (empty = github.com).",
+  "config.githubCloneBase": "Tests only: local origin for repositories (file://)."
 }

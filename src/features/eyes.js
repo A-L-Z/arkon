@@ -1,5 +1,6 @@
 'use strict';
 const {vscode, fs, path, cfg} = require('../shared');
+const designLib = require('../../lib/design');
 const eyesLib = require('../../lib/eyes');
 const runcheck = require('../../lib/runcheck');
 
@@ -22,7 +23,7 @@ class EyesFeature {
     if (!target) return null;
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const dir = path.join(this.attachDir, 'ojos-tmp-' + id);
-    const r = await eyesLib.capture({url: target.url, outDir: dir, browser: this.eyesBrowser()});
+    const r = await eyesLib.capture({url: target.url, outDir: dir, browser: this.eyesBrowser(), audit: cfg().get('designAudit', true) !== false});
     // Se guardan junto a los adjuntos (limpieza automática a los 14 días)
     const shots = r.shots.map(s => {
       const dest = path.join(this.attachDir, 'ojos-' + id + '-' + s.view + '.png');
@@ -30,7 +31,38 @@ class EyesFeature {
       return {view: s.view, path: dest, width: s.width, height: s.height};
     });
     try { fs.rmSync(dir, {recursive: true, force: true}); } catch {}
-    return {label, url: target.url, kind: target.kind, shots, issues: r.issues, simple: !!r.simple};
+    let design = null;
+    if (r.design && r.design.escritorio) { try { design = designLib.score(r.design.escritorio, r.design.movil); } catch {} }
+    return {label, url: target.url, kind: target.kind, shots, issues: r.issues, simple: !!r.simple, design};
+  }
+
+  /** Botón «Mejorar diseño» de la tarjeta de los Ojos. */
+  async designFix(msgId) {
+    const card = this.messages.find(m => m.id === msgId && m.role === 'vista');
+    if (!card || !card.design || !card.design.issues.length) return;
+    if (this.state !== 'idle') { this.notice('Espera a que termine la tarea en curso.'); return; }
+    await this.task(designLib.fixPrompt(card.design, card.url));
+  }
+
+  /** /diseño: dirección de diseño del proyecto. */
+  async designSetup() {
+    if (!this.project) { this.notice('Selecciona un proyecto primero.'); return; }
+    const exists = !!designLib.read(this.project);
+    if (exists) {
+      const pick = await vscode.window.showQuickPick([{label: 'Abrir la dirección de diseño', id: 'open'}, {label: 'Crear una nueva (reemplaza la actual)', id: 'new'}, {label: 'Revisar el diseño de la página con los Ojos', id: 'audit'}], {placeHolder: 'Este proyecto ya tiene .arkon/diseno.md'});
+      if (!pick) return;
+      if (pick.id === 'open') { await vscode.window.showTextDocument(vscode.Uri.file(designLib.FILE(this.project))); return; }
+      if (pick.id === 'audit') { await this.eyesLook(''); return; }
+    }
+    const dir = await vscode.window.showQuickPick(Object.entries(designLib.DIRECTIONS).map(([id, d]) => ({label: d.label, detail: d.detail, id})), {placeHolder: '¿Qué carácter debe tener el diseño?'});
+    if (!dir) return;
+    const audience = await vscode.window.showInputBox({prompt: '¿Para quién es? (opcional)', placeHolder: 'Ej.: mujeres emprendedoras de Oaxaca que piden créditos pequeños desde el celular'});
+    if (audience === undefined) return;
+    const references = await vscode.window.showInputBox({prompt: 'Sitios o marcas que te gustan como referencia (opcional)', placeHolder: 'Ej.: stripe.com por lo claro, aesop.com por el tono'});
+    if (references === undefined) return;
+    const file = designLib.build(this.project, {direction: dir.id, audience: audience.trim(), references: references.trim(), name: path.basename(this.project)});
+    this.add('system', 'Dirección de diseño creada en .arkon/diseno.md (' + dir.label + '). Claude, Codex y la IA local la seguirán en todo lo visual.', {kind: 'route'});
+    await vscode.window.showTextDocument(vscode.Uri.file(file));
   }
 
   /** ¿Conviene mirar esta tarea? */
@@ -78,7 +110,9 @@ class EyesFeature {
       // Codex revisa las capturas (y la referencia del usuario, si la hay)
       this.progress = 'Codex revisa las capturas…';
       this.post({type: 'progress', text: this.progress});
-      const prompt = eyesLib.reviewPrompt({task: job.task, url: shot.url, issues: shot.issues, reference: refs.length > 0});
+      const designIssues = shot.design ? shot.design.issues.filter(i => i.sev !== 'baja').map(i => ({kind: 'Diseño', text: i.title + ' → ' + i.fix})) : [];
+      const prompt = eyesLib.reviewPrompt({task: job.task, url: shot.url, issues: shot.issues.concat(designIssues), reference: refs.length > 0}) +
+        (designIssues.length ? '\n\n' + designLib.designPrompt(this.project) : '');
       const images = [...shot.shots.map(s => ({name: s.view + '.png', path: s.path})), ...refs];
       const out = await this.codexOnce({task: prompt, images, visualReview: true}, token);
       if (token !== this.runId) return fixResult;

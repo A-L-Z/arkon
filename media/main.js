@@ -13,6 +13,11 @@
     search: '<svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>',
     terminal: '<svg viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11z"/><path d="m5 6.5 2 1.5-2 1.5M8.5 10h2.5"/></svg>',
     heart: '<svg viewBox="0 0 16 16"><path d="M8 13.5S2 10 2 6.2A3 3 0 0 1 8 4.6a3 3 0 0 1 6 1.6C14 10 8 13.5 8 13.5Z"/></svg>',
+    shield: '<svg viewBox="0 0 16 16"><path d="M8 1.75 2.75 3.5v4c0 3.1 2.2 5.6 5.25 6.75 3.05-1.15 5.25-3.65 5.25-6.75v-4L8 1.75Z"/><path d="m5.75 8 1.6 1.6 2.9-3.1"/></svg>',
+    github: '<svg viewBox="0 0 16 16"><path d="M6 13.5c-3 .9-3-1.5-4.25-1.9M10 15v-2.4a2.1 2.1 0 0 0-.6-1.6c2-.2 4.1-1 4.1-4.5a3.5 3.5 0 0 0-1-2.4 3.2 3.2 0 0 0-.06-2.4s-.8-.25-2.5.9a8.6 8.6 0 0 0-4.5 0C3.8 1.5 3 1.75 3 1.75a3.2 3.2 0 0 0-.06 2.4 3.5 3.5 0 0 0-1 2.4c0 3.5 2.1 4.3 4.1 4.5a2.1 2.1 0 0 0-.6 1.6V15"/></svg>',
+    refresh: '<svg viewBox="0 0 16 16"><path d="M13.25 8a5.25 5.25 0 1 1-1.54-3.71M13.25 2.75v2.5h-2.5"/></svg>',
+    back: '<svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>',
+    download: '<svg viewBox="0 0 16 16"><path d="M8 2v8.5M4.5 7 8 10.5 11.5 7M2.75 13.25h10.5"/></svg>',
     chip: '<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6.5 1.5v2.5M9.5 1.5v2.5M6.5 12v2.5M9.5 12v2.5M1.5 6.5H4M1.5 9.5H4M12 6.5h2.5M12 9.5h2.5"/></svg>',
     eye: '<svg viewBox="0 0 16 16"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></svg>',
     arrowUp: '<svg viewBox="0 0 16 16"><path d="M8 13V3.5M3.75 7.5 8 3.25l4.25 4.25"/></svg>',
@@ -897,9 +902,20 @@
       c.append(list);
     }
     if (m.fix) { const p = el('div', 'vista-fix', m.fix); c.append(p); }
+    if (m.design) {
+      const dz = el('div', 'design-box');
+      const dh = el('div', 'design-head');
+      const sc = m.design.score;
+      dh.append(el('span', 'design-label', 'Diseño'), el('span', 'design-score ' + (sc >= 85 ? 'good' : sc >= 65 ? 'mid' : 'bad'), sc + '/100'));
+      dz.append(dh);
+      for (const i of m.design.issues.slice(0, 6)) { const r = el('div', 'design-issue ' + i.sev); r.append(el('span', 'design-title', i.title), el('span', 'muted small', i.fix)); dz.append(r); }
+      if (!m.design.issues.length) dz.append(el('div', 'muted small', 'No se ve nada de lo típico de los diseños hechos con IA.'));
+      c.append(dz);
+    }
     const foot = el('div', 'card-foot');
     const row = el('div', 'actions-row');
     if (snap.state === 'idle') row.append(button('Que la IA lo corrija', 'btn' + (problems ? ' primary' : ''), () => post('eyesFix', {msgId: m.id})));
+    if (snap.state === 'idle' && m.design && m.design.issues.length) row.append(button('Mejorar diseño', 'btn' + (!problems ? ' primary' : ''), () => post('designFix', {msgId: m.id}), 'La IA corrige lo que se detectó en el diseño'));
     row.append(button('Volver a mirar', 'btn', () => post('eyesLook', {})));
     foot.append(row); c.append(foot);
     return c;
@@ -948,6 +964,157 @@
     }
     return list;
   }
+  // ---------- seguridad ----------
+  const SEV_NAME = {alta: 'Grave', media: 'Media', baja: 'Baja'};
+  function securityCard(m) {
+    const running = m.status === 'running';
+    const n = m.counts || {alta: 0, media: 0, baja: 0};
+    const deps = m.deps || [];
+    const total = (m.total || 0) + deps.length;
+    const c = el('div', 'card vista seguridad ' + (running ? '' : n.alta || deps.some(d => d.vulns.some(v => v.sev === 'alta')) ? 'fail' : total ? 'warnc' : 'ok'));
+    const h = el('div', 'card-head');
+    const title = m.scope === 'project' ? 'Revisión de seguridad' : m.scope === 'publish' ? 'Antes de publicar' : 'Seguridad de los cambios';
+    const st = running ? 'Revisando…' : !total ? 'Sin problemas' : [n.alta ? n.alta + (n.alta === 1 ? ' grave' : ' graves') : '', n.media ? n.media + (n.media === 1 ? ' medio' : ' medios') : '', n.baja ? n.baja + (n.baja === 1 ? ' leve' : ' leves') : '', deps.length ? deps.length + (deps.length === 1 ? ' dependencia' : ' dependencias') : ''].filter(Boolean).join(' · ');
+    h.append(icon('shield'), el('span', 'card-title', title), el('span', 'vista-status', st));
+    c.append(h);
+    if (m.status === 'error') { c.append(el('div', 'par-error', m.error || '')); return c; }
+    if (running) return c;
+    const body = el('div', 'card-body');
+    if (!total) body.append(el('div', 'muted small', m.scope === 'project' ? 'No se encontraron problemas conocidos en el código' + (m.depsChecked ? ' ni en ' + m.depsChecked + ' dependencias' : '') + '. Ninguna revisión automática encuentra todo: revisa a mano lo que maneje dinero o datos personales.' : 'No se encontraron problemas.'));
+    const list = el('div', 'seclist');
+    for (const f of (m.findings || []).slice(0, 25)) {
+      const row = el('div', 'secrow ' + f.sev);
+      const top = el('div', 'sectop');
+      top.append(el('span', 'secsev', SEV_NAME[f.sev] || f.sev), el('span', 'sectitle', f.title));
+      if (f.file && f.file !== '.gitignore' || f.line) {
+        const loc = el('button', 'seclink', f.file + (f.line ? ':' + f.line : ''));
+        loc.dataset.raw = '1';
+        loc.addEventListener('click', () => post('openAt', {path: f.file, line: Math.max(1, f.line || 1)}));
+        top.append(loc);
+      }
+      row.append(top);
+      if (f.snippet) { const code = el('code', 'secsnip', f.snippet); code.dataset.raw = '1'; row.append(code); }
+      row.append(el('div', 'secfix', f.fix));
+      list.append(row);
+    }
+    for (const d of deps.slice(0, 15)) {
+      const worst = d.vulns.some(v => v.sev === 'alta') ? 'alta' : d.vulns.some(v => v.sev === 'media') ? 'media' : 'baja';
+      const row = el('div', 'secrow ' + worst);
+      const top = el('div', 'sectop');
+      const nm = el('code', 'sectitle', d.name + '@' + d.version); nm.dataset.raw = '1';
+      top.append(el('span', 'secsev', SEV_NAME[worst]), nm, el('span', 'muted small', d.vulns.length + (d.vulns.length === 1 ? ' falla conocida' : ' fallas conocidas')));
+      row.append(top);
+      const fixed = d.vulns.map(v => v.fixed).filter(Boolean).sort().pop();
+      row.append(el('div', 'secfix', (d.vulns[0].summary ? d.vulns[0].summary + ' — ' : '') + (fixed ? 'Actualiza al menos a ' + fixed + '.' : 'Actualiza a la última versión.')));
+      list.append(row);
+    }
+    if (list.childNodes.length) body.append(list);
+    if ((m.total || 0) > (m.findings || []).length) body.append(el('div', 'muted small', 'Y ' + ((m.total || 0) - (m.findings || []).length) + ' más.'));
+    if (m.depsError) body.append(el('div', 'muted small', m.depsError));
+    c.append(body);
+    const row = el('div', 'actions-row');
+    if (total && snap.state === 'idle' && !m.fixing) row.append(button('Que la IA lo corrija', 'btn primary', () => post('securityFix', {msgId: m.id})));
+    if (m.scope === 'project' && snap.state === 'idle') row.append(button('Pruebas de ataque', 'btn', () => post('attackTests'), 'La IA escribe pruebas que intentan romper la app (XSS, inyección, entrar sin sesión) y corrige lo que encuentre'));
+    if (m.scope !== 'project' && snap.state === 'idle') row.append(button('Revisar todo el proyecto', 'btn ghost', () => post('securityAudit')));
+    if (row.childNodes.length) { const foot = el('div', 'card-foot'); foot.append(row); c.append(foot); }
+    return c;
+  }
+
+  // ---------- proyectos de GitHub ----------
+  let ghFilter = '', ghGroup = 'all';
+  function ago(iso) {
+    const ms = Date.now() - new Date(iso).getTime();
+    if (!iso || isNaN(ms)) return '';
+    const d = Math.floor(ms / 86400000);
+    if (d < 1) return 'hoy'; if (d === 1) return 'ayer'; if (d < 30) return 'hace ' + d + ' días';
+    const mo = Math.floor(d / 30); if (mo < 12) return 'hace ' + mo + (mo === 1 ? ' mes' : ' meses');
+    const y = Math.floor(mo / 12); return 'hace ' + y + (y === 1 ? ' año' : ' años');
+  }
+  function renderGithub() {
+    const p = $('panel');
+    const gh = snap.github || {};
+    p.replaceChildren();
+    const top = el('div', 'gh-top');
+    top.append(toolBtn('back', 'Volver', () => post('view', {view: 'chat'}), 'Volver al chat'), el('span', 'gh-title', 'Proyectos de GitHub'));
+    if (gh.signedIn) { const u = el('span', 'gh-user', '@' + gh.user); u.dataset.raw = '1'; top.append(el('span', 'spacer'), u, toolBtn('refresh', '', () => post('githubRefresh'), 'Actualizar la lista'), toolBtn(null, 'Cerrar sesión', () => post('githubSignOut'))); }
+    p.append(top);
+    if (!gh.signedIn) {
+      const box = el('div', 'gh-login');
+      box.append(icon('github'), el('div', 'ptitle', 'Conecta tu cuenta de GitHub'), el('div', 'muted', 'Para ver tus repositorios y los de las organizaciones donde tienes acceso, abrirlos en línea sin descargarlos, o clonarlos. El acceso se guarda cifrado en tu computadora y solo se usa para hablar con GitHub.'));
+      const opts = el('div', 'gh-methods');
+      const choice = (title, desc, method, primary) => { const b = el('button', 'wchoice' + (primary ? ' primary' : '')); b.append(el('div', 'wtitle', title), el('div', 'muted small', desc)); b.addEventListener('click', () => post('githubSignIn', {method})); return b; };
+      opts.append(choice('Con GitHub CLI', 'Usa la sesión de gh (gh auth login). Recomendado en Linux.', 'gh', true),
+        choice('Con el editor', 'Inicio de sesión de GitHub del editor, en el navegador.', 'vscode'),
+        choice('Con un token personal', 'Pega un token de github.com/settings/tokens.', 'token'));
+      box.append(opts);
+      p.append(box);
+      return;
+    }
+    if (gh.error) p.append(el('div', 'par-error', gh.error));
+    const bar = el('div', 'gh-bar');
+    const search = el('input', 'gh-search'); search.type = 'search'; search.placeholder = 'Buscar repositorio…'; search.value = ghFilter;
+    search.addEventListener('input', () => { ghFilter = search.value; paintList(); });
+    bar.append(search);
+    const repos = gh.repos || [];
+    const owners = [...new Set(repos.filter(r => r.owner !== gh.user).map(r => r.owner))];
+    const seg = el('div', 'gh-seg');
+    const groups = [['all', 'Todos'], ['mine', 'Míos'], ...owners.slice(0, 6).map(o => ['o:' + o, o])];
+    for (const [id, label] of groups) { const b = button(label, 'segbtn' + (ghGroup === id ? ' on' : ''), () => { ghGroup = id; renderGithub(); }); if (id.startsWith('o:')) b.dataset.raw = '1'; seg.append(b); }
+    bar.append(seg);
+    p.append(bar);
+    const list = el('div', 'gh-list');
+    p.append(list);
+    function paintList() {
+      list.replaceChildren();
+      if (gh.loading && !repos.length) { list.append(el('div', 'muted pad', 'Cargando tus repositorios…')); return; }
+      const q = ghFilter.trim().toLowerCase();
+      const shown = repos.filter(r => (ghGroup === 'all' || (ghGroup === 'mine' ? r.owner === gh.user : r.owner === ghGroup.slice(2))) && (!q || (r.full + ' ' + r.description).toLowerCase().includes(q)));
+      if (!shown.length) { list.append(el('div', 'muted pad', repos.length ? 'Nada coincide con la búsqueda.' : 'No hay repositorios en esta cuenta.')); return; }
+      for (const r of shown.slice(0, 200)) {
+        const row = el('div', 'gh-row');
+        const info = el('div', 'gh-info');
+        const name = el('div', 'gh-name'); name.dataset.raw = '1';
+        name.append(el('span', 'gh-owner', r.owner + ' / '), el('span', null, r.name));
+        const tags = el('div', 'gh-tags');
+        if (r.private) tags.append(el('span', 'gh-tag', 'Privado'));
+        if (!r.canPush) tags.append(el('span', 'gh-tag', 'Solo lectura'));
+        if (r.fork) tags.append(el('span', 'gh-tag', 'Fork'));
+        if (r.archived) tags.append(el('span', 'gh-tag', 'Archivado'));
+        info.append(name);
+        if (r.description) { const de = el('div', 'muted small gh-desc', r.description); de.dataset.raw = '1'; info.append(de); }
+        const meta = el('div', 'gh-meta');
+        if (r.language) { const lg = el('span', null, r.language); lg.dataset.raw = '1'; meta.append(lg); }
+        meta.append(el('span', null, 'Actualizado ' + ago(r.pushedAt)));
+        info.append(tags, meta);
+        const acts = el('div', 'gh-acts');
+        acts.append(button('Abrir en línea', 'btn primary', () => post('githubOpenOnline', {full: r.full}), 'Se abre aquí con los archivos directo de GitHub; no se descarga nada'),
+          button('Clonar', 'btn', () => post('githubClone', {full: r.full}), 'Descarga el proyecto completo a una carpeta de tu computadora (git clone)'),
+          toolBtn('external', '', () => post('githubOpenWeb', {full: r.full}), 'Ver en github.com'));
+        row.append(info, acts);
+        list.append(row);
+      }
+      if (shown.length > 200) list.append(el('div', 'muted small pad', 'Mostrando 200 de ' + shown.length + '. Usa la búsqueda.'));
+    }
+    paintList();
+  }
+  function renderOnlineBar() {
+    const on = snap.github && snap.github.online;
+    let ob = $('onlinebar');
+    if (!on) { if (ob) ob.remove(); return; }
+    if (!ob) { ob = el('div', 'onlinebar'); ob.id = 'onlinebar'; const th = $('thread'); th.parentNode.insertBefore(ob, th); }
+    ob.replaceChildren();
+    const name = el('span', 'ob-name'); name.dataset.raw = '1'; name.textContent = on.full;
+    const br = el('button', 'ob-branch'); br.dataset.raw = '1'; br.append(icon('branch'), el('span', null, on.branch)); br.title = 'Cambiar de rama o crear una nueva'; br.addEventListener('click', () => post('githubBranch'));
+    ob.append(icon('github'), el('span', 'ob-label', 'En línea'), name, br);
+    if (on.readOnly) ob.append(el('span', 'gh-tag', 'Solo lectura'));
+    ob.append(el('span', 'spacer'));
+    if (on.changes) {
+      ob.append(el('span', 'ob-count', on.changes + (on.changes === 1 ? ' cambio' : ' cambios')));
+      ob.append(button('Subir a GitHub', 'btn primary small', () => post('githubPush')), toolBtn('x', '', () => post('githubDiscard'), 'Descartar los cambios sin subir'));
+    } else ob.append(el('span', 'muted small', 'Sin cambios'));
+    ob.append(toolBtn('download', '', () => post('githubClone', {full: on.full}), 'Clonar a tu computadora'));
+  }
+
   // ---------- publicar ----------
   function publishCard(m) {
     const c = el('div', 'card vista ' + (m.status === 'error' ? 'fail' : 'ok'));
@@ -1504,6 +1671,9 @@
     const tt = el('div', 'ptools');
     tt.append(button('Probar Claude y Codex', 'btn', () => post('testConnection')),
       button('Diagnóstico', 'btn ghost', () => post('diagnose')),
+      button('Proyectos de GitHub', 'btn', () => post('view', {view: 'github'})),
+      button('Revisión de seguridad', 'btn', () => post('securityAudit')),
+      button('Dirección de diseño', 'btn ghost', () => post('designSetup')),
       button('Nuevo proyecto…', 'btn ghost', () => post('task', {text: '/nuevo-proyecto'})),
       button('Línea de tiempo', 'btn ghost', () => post('task', {text: '/linea'})),
       button('Buscar actualizaciones', 'btn ghost', () => post('checkUpdates')),
@@ -1600,10 +1770,12 @@
     const br = $('branch');
     br.replaceChildren();
     if (d.git && d.git.isRepo && d.git.branch) { br.append(icon('branch'), el('span', null, d.git.branch)); br.title = 'Rama actual'; }
-    view = d.view === 'skills' ? 'skills' : 'chat';
+    view = d.view === 'skills' ? 'skills' : d.view === 'github' ? 'github' : 'chat';
     document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
     $('thread').classList.toggle('hidden', view !== 'chat');
-    $('panel').classList.toggle('hidden', view !== 'skills');
+    $('panel').classList.toggle('hidden', view === 'chat');
+    renderOnlineBar();
+    const obar = $('onlinebar'); if (obar) obar.classList.toggle('hidden', view !== 'chat');
     $('composer').classList.toggle('hidden', view !== 'chat');
     const cc = $('convchip');
     if (cc) { cc.classList.toggle('hidden', !d.conv || (d.conv.count < 2 && !d.messages.length)); if (d.conv) { $('convname').textContent = d.conv.title || (d.messages.length ? 'Conversación' : 'Nueva conversación'); cc.title = (d.conv.title || 'Conversación') + ' — cambiar de conversación'; } }
@@ -1615,6 +1787,7 @@
     renderThumbs();
     renderQueue();
     if (view === 'skills') { renderPanel(); renderedKey = ''; return; }
+    if (view === 'github') { renderGithub(); renderedKey = ''; return; }
 
     if (!d.pending || revision.planId !== d.pending.id) revision = {open: false, text: '', planId: d.pending ? d.pending.id : null};
     const msgs = d.messages || [];
@@ -1686,6 +1859,8 @@
         wrap.append(parallelCard(m));
       } else if (m.role === 'vista') {
         wrap.append(vistaCard(m));
+      } else if (m.role === 'seguridad') {
+        wrap.append(securityCard(m));
       } else if (m.role === 'git') {
         wrap.append(gitCard(m));
       } else {

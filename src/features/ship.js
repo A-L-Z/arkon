@@ -20,6 +20,7 @@ class ShipFeature {
     const P = deploy.PROVIDERS[provider];
     const ok = await vscode.window.showWarningMessage('Se publicará «' + path.basename(this.project) + '» en ' + P.label + ' y quedará visible en internet para cualquiera con el enlace.', {modal: true}, 'Publicar');
     if (ok !== 'Publicar') return;
+    if (!(await this.shieldBeforePublish())) return;
     this.state = 'running'; this.startedAt = Date.now(); this.currentTask = 'Publicar en ' + P.label;
     const card = this.add('publicado', '', {provider, label: P.label, status: 'running', step: 'Revisando archivos…'});
     const set = (o) => { Object.assign(card, o); this.save(); };

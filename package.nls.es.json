@@ -122,5 +122,19 @@
   "config.localAgent.codex": "Codex en modo local (--oss)",
   "config.localLight": "Modo ligero para la IA local: deja núcleos libres, acota la memoria y descarga el modelo a los pocos minutos sin uso.",
   "config.localContext": "Tamaño del contexto del modelo local en tokens. 0 = el recomendado para tu equipo.",
-  "config.localAttempts": "Intentos por paso cuando la IA local se equivoca (bloques que no coinciden o errores de sintaxis)."
+  "config.localAttempts": "Intentos por paso cuando la IA local se equivoca (bloques que no coinciden o errores de sintaxis).",
+  "virtual": "En proyectos de GitHub abiertos en línea, las IAs trabajan sobre una copia temporal.",
+  "cmd.githubProjects": "Proyectos de GitHub",
+  "cmd.githubPush": "Subir cambios a GitHub (proyecto en línea)",
+  "cmd.security": "Revisión de seguridad",
+  "cmd.design": "Dirección de diseño",
+  "config.securityCheck": "Revisar la seguridad de lo que cambian las IAs después de cada tarea y antes de publicar.",
+  "config.securityRules": "Dar a Claude, Codex y la IA local reglas de código seguro según el proyecto.",
+  "config.securityDeps": "En /seguridad, revisar las dependencias en la base pública OSV (solo se envían nombres y versiones de paquetes).",
+  "config.osvUrl": "Dirección de la API de OSV (vacío = https://api.osv.dev).",
+  "config.versionsContext": "Decirle a las IAs qué versiones exactas usa el proyecto y marcar librerías o funciones obsoletas.",
+  "config.designRules": "En tareas visuales, dar a las IAs la dirección de diseño del proyecto y las reglas para que no se note hecho con IA.",
+  "config.designAudit": "Los Ojos califican el diseño de la página (fuentes, contraste, botones pequeños, bloques repetidos).",
+  "config.githubApiUrl": "Dirección de la API de GitHub Enterprise (vacío = github.com).",
+  "config.githubCloneBase": "Solo para pruebas: origen local de los repositorios (file://)."
 }

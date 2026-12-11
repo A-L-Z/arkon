@@ -477,3 +477,58 @@ a.btn { text-decoration: none; display: inline-block; }
 .machine-rec code { font-family: var(--mono); font-size: 11.5px; }
 .machine-warn { font-size: 12px; border-left: 2px solid var(--vscode-editorWarning-foreground, currentColor); padding-left: 8px; }
 .machine .rowbtns { justify-content: flex-start; }
+
+/* Seguridad */
+.card.vista.warnc .vista-status { color: var(--vscode-editorWarning-foreground, var(--muted)); }
+.seclist { display: grid; gap: 6px; margin-top: 4px; }
+.secrow { border-left: 2px solid var(--border); padding: 4px 0 4px 10px; display: grid; gap: 3px; }
+.secrow.alta { border-left-color: var(--vscode-errorForeground); }
+.secrow.media { border-left-color: var(--vscode-editorWarning-foreground, var(--muted)); }
+.sectop { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 12.5px; }
+.secsev { font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.secrow.alta .secsev { color: var(--vscode-errorForeground); }
+.sectitle { font-weight: 500; }
+.seclink { background: none; border: 0; padding: 0; color: var(--muted); font: 11.5px var(--mono); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.seclink:hover { color: inherit; }
+.secsnip { font: 11.5px var(--mono); color: var(--muted); white-space: pre-wrap; word-break: break-all; }
+.secfix { font-size: 12px; color: var(--muted); }
+
+/* Diseño (en la tarjeta de los Ojos) */
+.design-box { border-top: 1px solid var(--border); padding: 8px 12px; display: grid; gap: 5px; }
+.design-head { display: flex; align-items: center; gap: 8px; }
+.design-label { font-weight: 500; font-size: 12.5px; }
+.design-score { margin-left: auto; font: 12px var(--mono); border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+.design-score.bad { color: var(--vscode-errorForeground); }
+.design-issue { display: grid; gap: 1px; font-size: 12px; border-left: 2px solid var(--border); padding-left: 8px; }
+.design-issue.alta { border-left-color: var(--vscode-errorForeground); }
+
+/* Proyectos de GitHub */
+.gh-top { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg, var(--vscode-sideBar-background)); z-index: 2; }
+.gh-title { font-weight: 600; }
+.gh-user { font: 12px var(--mono); color: var(--muted); }
+.gh-login { padding: 24px 16px; display: grid; gap: 10px; justify-items: start; }
+.gh-login > .ico { width: 22px; height: 22px; }
+.gh-methods { display: grid; gap: 8px; width: 100%; }
+.gh-bar { display: grid; gap: 8px; padding: 10px 12px; }
+.gh-search { width: 100%; box-sizing: border-box; padding: 6px 10px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; }
+.gh-seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.gh-list { display: grid; }
+.gh-row { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 10px 12px; border-top: 1px solid var(--border); }
+.gh-row:hover { background: var(--subtle); }
+.gh-info { min-width: 0; display: grid; gap: 3px; }
+.gh-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-owner { color: var(--muted); font-weight: 400; }
+.gh-desc { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.gh-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.gh-tags:empty { display: none; }
+.gh-tag { font-size: 10.5px; border: 1px solid var(--border); border-radius: 999px; padding: 0 7px; color: var(--muted); }
+.gh-meta { display: flex; gap: 10px; font-size: 11.5px; color: var(--muted); }
+.gh-acts { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+@media (max-width: 460px) { .gh-row { flex-direction: column; } .gh-acts { width: 100%; } }
+.onlinebar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: 12px; flex-wrap: wrap; }
+.onlinebar .ico { width: 14px; height: 14px; }
+.ob-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.ob-name { font: 12px var(--mono); }
+.ob-branch { display: inline-flex; align-items: center; gap: 4px; background: none; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; color: inherit; font: 11.5px var(--mono); cursor: pointer; }
+.ob-count { color: var(--muted); }
+.btn.small { padding: 2px 10px; font-size: 12px; }

@@ -12,6 +12,15 @@ elif echo "$in" | grep -q "REVISIÓN VISUAL"; then
 elif echo "$in" | grep -q "PAGINA CONTACTO"; then
   sleep 1; mkdir -p src; echo "export const contacto = 'hola@ejemplo.com';" > src/contacto.js; echo "pwd=$(pwd)" >> /tmp/t7_par_pwd
   msg="**Hecho** página de contacto"
+elif echo "$in" | grep -q "Corrige estos problemas de seguridad"; then
+  [ -f src/vista.js ] && sed -i 's/innerHTML = datos.nombre/textContent = datos.nombre/' src/vista.js
+  msg="**Hecho** seguridad corregida"
+elif echo "$in" | grep -q "MOSTRAR NOMBRE"; then
+  mkdir -p src; printf 'export function pinta(el, datos) {\n  el.innerHTML = datos.nombre;\n}\n' > src/vista.js
+  msg="**Hecho** mostrar nombre"
+elif echo "$in" | grep -q "EN LINEA CAMBIO"; then
+  echo "cambio desde la IA" >> README.md; echo "pwd=$(pwd)" >> /tmp/t7_online_pwd
+  msg="**Hecho** cambio en línea"
 elif echo "$in" | grep -q "LENTA PARALELA"; then
   sleep 30; msg="lenta"
 elif echo "$in" | grep -q "caja roja"; then

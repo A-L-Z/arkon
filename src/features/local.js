@@ -80,6 +80,7 @@ class LocalFeature {
         root: job.cwd || this.project,
         task: job.task,
         context: [job.plan, job.mentionsText].filter(Boolean).join('\n\n'),
+        rules: this.qualityContext(job, job.cwd || this.project),
         failure: job.verifyFailure || '',
         previous,
         candidates,

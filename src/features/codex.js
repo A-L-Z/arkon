@@ -28,6 +28,8 @@ class CodexFeature {
       const seeds = ((job.plan || '') + '\n' + (job.mentionsText || '')).match(/[\w./-]+\.\w{1,5}/g) || [];
       const map = this.mapForPrompt(seeds, job.plan ? 1600 : 2200);
       if (map) lines.push('MAPA DEL PROYECTO (consúltalo antes de explorar; está actualizado):\n' + map);
+      const quality = this.qualityContext(job, job.cwd || this.project);
+      if (quality) lines.push(quality);
     }
     const rules = [
       'Instala las dependencias que hagan falta y ejecuta las pruebas o la compilación para verificar.',
@@ -199,6 +201,7 @@ class CodexFeature {
           const add = files.reduce((a, f) => a + f.add, 0), del = files.reduce((a, f) => a + f.del, 0);
           this.add('changes', '', {base, files, status: 'pending', task: job.task, add, del});
           this.mapRecord(job.task, files, base);
+          await this.shieldAfterTask(job, base, files);
           ctx.appendMemory(this.memoryFile, new Date().toISOString().slice(0, 10) + ' · ' + job.task.slice(0, 120) + ' → ' + files.slice(0, 8).map(f => f.path).join(', '));
         } else if (!error) this.notice(lastAgent + ' no modificó archivos del proyecto.');
       } catch (e) { this.notice('No se pudieron calcular los cambios: ' + e.message.slice(0, 200)); }

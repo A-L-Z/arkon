@@ -18,6 +18,7 @@ class FlowFeature {
   async task(text) {
     if (!text) return;
     this.syncProject();
+    if (!this.project && this.online && !text.startsWith('/')) { await this.ensureOnlineCopy(); this.syncProject(); }
     if (!this.project) { this.notice('No se detectó una carpeta local. Selecciona el proyecto en la parte superior del panel.'); return; }
     if (this.state !== 'idle') { this.notice('Hay una tarea en curso o un plan pendiente. Termínala antes de enviar otra.'); return; }
     if (!this.contextText) this.refreshContext(false);
@@ -37,10 +38,13 @@ class FlowFeature {
       if (['fix', 'arregla'].includes(name)) text = 'Arregla los errores del panel de Problemas' + (arg ? ': ' + arg : '') + ' @errores';
       else if (['test', 'verifica'].includes(name)) { await this.verifyNow(); return; }
       else if (['explica', 'explain', 'explicame'].includes(name)) text = '/ask Explica ' + (arg || 'cómo funciona este proyecto');
-      else if (['commit', 'github', 'subir'].includes(name)) { await this.gitForm(); return; }
+      else if (['commit', 'subir'].includes(name)) { await this.gitForm(); return; }
       else if (['run', 'correr', 'ejecutar'].includes(name)) { await this.runServers(); return; }
       else if (['ver', 'mira', 'vista', 'captura', 'see'].includes(name)) { if (/^(ventana|window|app)$/i.test(arg)) await this.eyesWindow(); else await this.eyesLook(arg); return; }
       else if (['mapa', 'map'].includes(name)) { await this.openMap(); return; }
+      else if (['seguridad', 'security', 'escudo', 'audit'].includes(name)) { this.messages.pop(); await this.securityAudit(arg); return; }
+      else if (['diseño', 'diseno', 'design'].includes(name)) { this.messages.pop(); await this.designSetup(); return; }
+      else if (['github', 'repos', 'repositorios', 'proyectos'].includes(name)) { if (/^(commit|subir|push)/i.test(arg)) await this.gitForm(); else { this.messages.pop(); await this.githubOpen(); } return; }
       else if (['publicar', 'publica', 'deploy', 'publish'].includes(name)) { await this.publish(arg); return; }
       else if (['pruebas', 'prueba', 'escribe-pruebas'].includes(name)) { this.messages.pop(); await this.writeTests(arg); return; }
       else if (['linea', 'línea', 'timeline', 'historia'].includes(name)) { await this.timeline(); return; }
@@ -333,6 +337,8 @@ class FlowFeature {
     if (snippets.text) parts.push('CÓDIGO RELEVANTE (seleccionado localmente; no tienes acceso a más archivos):\n' + snippets.text);
     const mapText = this.mapForPrompt([...(snippets.files || []), ...((mentionsText || '').match(/[\w./-]+\.\w{1,5}/g) || [])], 2400);
     if (mapText) parts.push('MAPA DEL PROYECTO (estructura real calculada localmente; úsalo para saber qué archivos se conectan y qué se rompe si cambias algo):\n' + mapText);
+    const quality = this.qualityContext({task: request});
+    if (quality) parts.push(quality + '\nIncluye en el plan lo necesario para cumplir estas reglas.');
     if (skills.length) parts.push('SKILLS DISPONIBLES:\n' + skills.map(s => '- ' + s.name + ': ' + s.description.slice(0, 140)).join('\n'));
     if (images && images.length) parts.push('ARCHIVOS ADJUNTOS (ábrelos con la herramienta Read antes de planificar):\n' + images.map(i => '- ' + i.path).join('\n'));
     if (this.orchestrationActive()) parts.push('SUBTAREAS: al final del plan agrega un bloque ```json con {"subtareas":[{"id":"S1","tamano":"pequena|grande","archivos":["ruta/relativa"],"depende":[],"descripcion":"qué hacer exactamente"}]}. ' +

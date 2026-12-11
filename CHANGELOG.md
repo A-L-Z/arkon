@@ -1,5 +1,13 @@
 # Historial de cambios
 
+## 5.3.0 — Seguridad, versiones actuales, diseño y proyectos de GitHub
+- **Proyectos de GitHub (`/github`):** inicia sesión (GitHub CLI, el editor o un token) y ve tus repositorios y los de tus organizaciones. **Abrir en línea** los abre en la ventana sin descargarlos: los archivos vienen directo de GitHub y los cambios se suben en un solo commit a la rama actual, a una rama nueva o con Pull Request. **Clonar** descarga el proyecto completo. Si en un proyecto en línea le pides algo a las IAs, Arkon usa una copia temporal y sus cambios pasan a los pendientes.
+- **Escudo de seguridad:** Claude, Codex y la IA local reciben reglas de código seguro según tu proyecto. Después de cada tarea Arkon revisa las líneas que cambiaron (HTML sin escapar, SQL armado con texto, comandos con variables, claves en el código, criptografía débil, CORS abierto…) y ofrece corregirlo. `/seguridad` revisa todo el proyecto y sus dependencias contra la base pública OSV; *Pruebas de ataque* escribe pruebas que intentan romper la app. `/publicar` avisa si hay algo grave.
+- **Versiones actuales:** las IAs reciben las versiones exactas de tus librerías y Arkon marca lo obsoleto (create-react-app, moment, `ReactDOM.render` en React 18+, directivas de Tailwind 3 en Tailwind 4, `datetime.utcnow`…).
+- **Conector de Documentación de Google** (Developer Knowledge): documentación oficial al día de Firebase, Android, Flutter y Google Cloud.
+- **Diseño Arkon:** `/diseño` crea la dirección de diseño del proyecto (`.arkon/diseno.md`) con tipografías, paleta y espaciado; todas las IAs la siguen. Los Ojos califican la página (fuentes genéricas, degradados morados, tarjetas repetidas, emojis como íconos, contraste, botones pequeños en móvil) y *Mejorar diseño* lo corrige.
+- Corregido: desde la 5.1.0 algunos comandos se registraban dos veces y eso cortaba la activación (el buscador de actualizaciones y "Arreglar con Arkon" podían no aparecer).
+
 ## 5.2.0 — IA local ligera
 - **Tu equipo:** Arkon revisa la memoria, los núcleos y si hay chip M de Apple o tarjeta NVIDIA, y recomienda el modelo que cabe sin trabar la computadora (de 1.5B en equipos modestos a 30B en los potentes). *Preparar IA local* lo descarga y lo deja listo con un botón.
 - **Agente de Arkon para modelos pequeños:** en modo privado, con modelos de menos de 20B, Arkon ya no usa Codex `--oss` (sus instrucciones largas ahogan a un modelo pequeño). Ahora Arkon elige los archivos con el índice y el mapa del proyecto, el modelo divide la tarea en pocos pasos con respuesta obligada a un esquema JSON, y cada paso cambia un solo archivo con bloques cortos de buscar y reemplazar.

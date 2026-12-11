@@ -49,6 +49,9 @@ class Arkon {
   get accessMode() { return cfg().get('accessMode', 'workspace'); }
 
   get root() {
+    // Proyecto de GitHub en línea: Arkon trabaja sobre su copia temporal (si ya existe)
+    const onl = this.onlineRoot ? this.onlineRoot() : undefined;
+    if (onl !== undefined) return onl;
     if (this.manualRoot && fs.existsSync(this.manualRoot)) return this.manualRoot;
     const folders = vscode.workspace.workspaceFolders || [];
     const active = vscode.window.activeTextEditor?.document?.uri;
@@ -95,6 +98,7 @@ class Arkon {
   }
 
   syncProject() {
+    if (this.onlineCopyDir && !this.busy) this.onlineSyncSoon();
     const next = this.root || '';
     if (next === this.project || this.busy) { this.push(); return; }
     this.switchProject();
@@ -264,7 +268,8 @@ class Arkon {
     if (this.sentLang !== L || this.viewGen !== this.sentGen) { this.sentLang = L; this.sentGen = this.viewGen; this.post({type: 'i18n', lang: L, dict: L === 'en' ? i18n.dict() : null}); }
     this.post({
       type: 'snapshot', version: VERSION, nativeVoice: this.nativeVoice, projectInWindow: this.projectInWindow, inArkonEditor: isArkonEditor(),
-      project: this.project ? path.basename(this.project) : '', projectPath: this.project,
+      project: this.online ? this.online.repo : this.project ? path.basename(this.project) : '', projectPath: this.project,
+      github: this.githubSnapshot(),
       messages: this.withImageUris(this.messages), pending: this.pending, state: this.state, paused: this.paused,
       contextSize: this.contextText.length, startedAt: this.startedAt, progress: this.progress,
       flowMode: this.flowMode, accessMode: this.accessMode, view: this.activeView,
@@ -381,7 +386,7 @@ class Arkon {
         case 'selectProject': await this.selectProject(); break;
         case 'diagnose': await this.diagnose(); break;
         case 'testConnection': await this.testConnection(); break;
-        case 'view': this.activeView = m.view === 'skills' ? 'skills' : 'chat'; if (this.activeView === 'skills') { this.skills(true); this.refreshGit(); this.detectAgents(); this.modelsRefresh().catch(() => {}); } this.push(); break;
+        case 'view': if (m.view === 'github') { await this.githubOpen(); break; } this.activeView = m.view === 'skills' ? 'skills' : 'chat'; if (this.activeView === 'skills') { this.skills(true); this.refreshGit(); this.detectAgents(); this.modelsRefresh().catch(() => {}); } this.push(); break;
         case 'setFlow': if (['team', 'smart', 'auto', 'approve', 'direct'].includes(m.value)) await cfg().update('flowMode', m.value, vscode.ConfigurationTarget.Global); this.push(); break;
         case 'setAccess': await this.setAccess(m.value); break;
         case 'setReadFiles': await cfg().update('claudeReadFiles', !!m.value, vscode.ConfigurationTarget.Global); this.push(); break;
@@ -403,6 +408,20 @@ class Arkon {
         case 'deleteKey': await this.deleteKey(String(m.provider || '')); break;
         case 'modelPull': await this.modelPull(String(m.name || '')); break;
         case 'localSetup': await this.localSetup(); break;
+        case 'githubSignIn': await this.githubSignIn(String(m.method || '')); break;
+        case 'githubSignOut': await this.githubSignOut(); break;
+        case 'githubRefresh': await this.githubRefresh(true); break;
+        case 'githubOpenOnline': await this.githubOpenOnline(String(m.full || ''), m.branch ? String(m.branch) : ''); break;
+        case 'githubClone': await this.githubClone(String(m.full || '')); break;
+        case 'githubPush': await this.githubPush(); break;
+        case 'githubDiscard': await this.githubDiscard(); break;
+        case 'githubBranch': await this.githubBranch(); break;
+        case 'githubOpenWeb': this.githubOpenWeb(String(m.full || '')); break;
+        case 'securityFix': await this.securityFix(String(m.msgId || '')); break;
+        case 'securityAudit': await this.securityAudit(''); break;
+        case 'attackTests': await this.attackTests(); break;
+        case 'designFix': await this.designFix(String(m.msgId || '')); break;
+        case 'designSetup': await this.designSetup(); break;
         case 'setLocalLight': await this.setLocalLight(!!m.value); break;
         case 'setLocalAgent': await this.setLocalAgentMode(String(m.value || '')); break;
         case 'modelPullCancel': this.modelPullCancel(); break;
@@ -546,7 +565,7 @@ class Arkon {
 
 }
 
-const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models', 'parallel', 'search', 'map', 'ship', 'local'];
+const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models', 'parallel', 'search', 'map', 'ship', 'local', 'shield', 'github'];
 for (const name of FEATURES) {
   const Feature = require('./features/' + name);
   for (const [key, d] of Object.entries(Object.getOwnPropertyDescriptors(Feature.prototype))) {

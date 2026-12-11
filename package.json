@@ -2,7 +2,7 @@
   "name": "duo-ai-local",
   "displayName": "Arkon",
   "description": "%description%",
-  "version": "5.2.0",
+  "version": "5.3.0",
   "publisher": "local-duo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -32,7 +32,8 @@
   ],
   "main": "./extension.js",
   "activationEvents": [
-    "onStartupFinished"
+    "onStartupFinished",
+    "onFileSystem:arkon-gh"
   ],
   "extensionKind": [
     "workspace"
@@ -42,7 +43,10 @@
       "supported": false,
       "description": "%untrusted%"
     },
-    "virtualWorkspaces": false
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "%virtual%"
+    }
   },
   "scripts": {
     "test": "node test/run.js",
@@ -229,6 +233,26 @@
       {
         "command": "arkon.welcome",
         "title": "%cmd.welcome%",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.githubProjects",
+        "title": "%cmd.githubProjects%",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.githubPush",
+        "title": "%cmd.githubPush%",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.security",
+        "title": "%cmd.security%",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.design",
+        "title": "%cmd.design%",
         "category": "Arkon"
       }
     ],
@@ -748,6 +772,64 @@
           "maximum": 4,
           "scope": "application",
           "description": "%config.localAttempts%"
+        },
+        "duoAI.securityCheck": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "off"
+          ],
+          "default": "auto",
+          "scope": "application",
+          "description": "%config.securityCheck%"
+        },
+        "duoAI.securityRules": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%config.securityRules%"
+        },
+        "duoAI.securityDeps": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%config.securityDeps%"
+        },
+        "duoAI.osvUrl": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "%config.osvUrl%"
+        },
+        "duoAI.versionsContext": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%config.versionsContext%"
+        },
+        "duoAI.designRules": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%config.designRules%"
+        },
+        "duoAI.designAudit": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%config.designAudit%"
+        },
+        "duoAI.githubApiUrl": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "%config.githubApiUrl%"
+        },
+        "duoAI.githubCloneBase": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "%config.githubCloneBase%"
         }
       }
     },

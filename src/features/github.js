@@ -1,0 +1,456 @@
+'use strict';
+const {vscode, fs, os, path, cfg, t, runProcess} = require('../shared');
+const {GitHub, validBranch, validFull} = require('../../lib/github');
+const {RepoModel, norm} = require('../../lib/ghfs');
+
+const SCHEME = 'arkon-gh';
+const G = () => vscode.ConfigurationTarget.Global;
+// Carpetas generadas que nunca se suben desde la copia temporal (por si el repo no tiene .gitignore)
+const SKIP = /(^|\/)(node_modules|\.git|dist|build|out|\.next|\.nuxt|\.venv|venv|__pycache__|\.pytest_cache|coverage|target|\.arkon-tmp)(\/|$)/;
+
+// Proyectos de GitHub: iniciar sesión, ver tus repositorios, abrirlos en línea (sin clonar),
+// subir cambios con un commit o una rama nueva + Pull Request, y clonar cuando lo necesites.
+class GithubFeature {
+  // ---------- sesión ----------
+  get ghMethod() { return this.context.globalState.get('arkon.gh.method', ''); }
+
+  /** Token de GitHub sin pedir nada (null si no hay sesión). */
+  async ghToken() {
+    if (this._ghToken) return this._ghToken;
+    const m = this.ghMethod;
+    try {
+      if (m === 'token') this._ghToken = await this.context.secrets.get('arkon.github.token') || null;
+      else if (m === 'gh') this._ghToken = await this.ghCliToken();
+      else if (m === 'vscode' && vscode.authentication && vscode.authentication.getSession) {
+        const s = await vscode.authentication.getSession('github', ['repo', 'read:org'], {silent: true});
+        this._ghToken = s ? s.accessToken : null;
+      }
+    } catch { this._ghToken = null; }
+    return this._ghToken;
+  }
+
+  async ghCliToken() {
+    try {
+      const r = await runProcess('gh', ['auth', 'token'], {timeout: 8000});
+      const tok = String(r.stdout || '').trim();
+      return r.code === 0 && /^[A-Za-z0-9_]{20,}$/.test(tok) ? tok : null;
+    } catch { return null; }
+  }
+
+  async githubSignIn(method) {
+    this._ghToken = null;
+    let token = null;
+    if (method === 'vscode') {
+      if (!vscode.authentication || !vscode.authentication.getSession) { this.notice('Este editor no tiene inicio de sesión con GitHub integrado. Usa GitHub CLI o un token.'); return; }
+      try { const s = await vscode.authentication.getSession('github', ['repo', 'read:org'], {createIfNone: true}); token = s && s.accessToken; }
+      catch (e) { this.notice('No se pudo iniciar sesión con GitHub desde el editor: ' + String(e.message || e).slice(0, 160) + '. Prueba con GitHub CLI (gh auth login) o con un token.'); return; }
+    } else if (method === 'gh') {
+      token = await this.ghCliToken();
+      if (!token) { this.notice('GitHub CLI no tiene una sesión iniciada. En una terminal ejecuta: gh auth login --web — y vuelve a intentarlo.'); return; }
+    } else if (method === 'token') {
+      const v = await vscode.window.showInputBox({prompt: t('Token personal de GitHub (github.com/settings/tokens). Permisos: repo y read:org; para tokens de grano fino: Contents y Pull requests de lectura y escritura.'), password: true, ignoreFocusOut: true});
+      if (!v) return;
+      token = v.trim();
+      if (!/^[A-Za-z0-9_]{20,}$/.test(token)) { this.notice('Ese texto no parece un token de GitHub.'); return; }
+    } else return;
+    try {
+      const user = await this.ghApi(token).user();
+      if (method === 'token') await this.context.secrets.store('arkon.github.token', token);
+      await this.context.globalState.update('arkon.gh.method', method);
+      this._ghToken = token;
+      this.ghState = {user: user.login, repos: null, loading: false, error: ''};
+      this.push();
+      await this.githubRefresh();
+    } catch (e) { this.notice('GitHub no aceptó la sesión: ' + String(e.message || e).slice(0, 200)); }
+  }
+
+  async githubSignOut() {
+    await this.context.secrets.delete('arkon.github.token');
+    await this.context.globalState.update('arkon.gh.method', '');
+    this._ghToken = null; this.ghState = null; this.ghModels = new Map();
+    this.notice('Sesión de GitHub cerrada en Arkon.' + (this.ghMethod === 'gh' ? ' (GitHub CLI sigue con su propia sesión.)' : ''));
+    this.push();
+  }
+
+  ghApi(token) {
+    return new GitHub(token || this._ghToken, {base: cfg().get('githubApiUrl', '') || undefined});
+  }
+
+  // ---------- lista de proyectos ----------
+  async githubOpen() {
+    this.activeView = 'github';
+    try { vscode.commands.executeCommand('workbench.view.extension.arkon'); } catch {}
+    this.push();
+    if (await this.ghToken()) await this.githubRefresh(!(this.ghState && this.ghState.repos));
+  }
+
+  async githubRefresh(force = true) {
+    const token = await this.ghToken();
+    if (!token) { this.ghState = null; this.push(); return; }
+    if (!force && this.ghState && this.ghState.repos) return;
+    this.ghState = {...(this.ghState || {}), loading: true, error: ''};
+    this.push();
+    try {
+      const api = this.ghApi();
+      const user = this.ghState.user || (await api.user()).login;
+      const repos = await api.repos();
+      this.ghState = {user, repos, loading: false, error: '', at: Date.now()};
+    } catch (e) {
+      if (e.status === 401) { this._ghToken = null; }
+      this.ghState = {...(this.ghState || {}), loading: false, error: String(e.message || e).slice(0, 200)};
+    }
+    this.push();
+  }
+
+  githubSnapshot() {
+    const on = this.online;
+    const base = {method: this.ghMethod, online: on ? {...on, changes: this.ghModelFor(on) ? this.ghModelFor(on).changes().length : 0, copy: !!this.onlineCopyDir, readOnly: on.readOnly} : null};
+    if (this.activeView !== 'github') return base;
+    const s = this.ghState;
+    return {...base, signedIn: !!(s && s.user), user: s && s.user, loading: !!(s && s.loading), error: s && s.error,
+      repos: s && s.repos ? s.repos.map(r => ({full: r.full, owner: r.owner, ownerType: r.ownerType, name: r.name, private: r.private, description: r.description, language: r.language, pushedAt: r.pushedAt, canPush: r.canPush, fork: r.fork, archived: r.archived})) : null,
+      ghCli: this._ghCliKnown};
+  }
+
+  repoInfo(full) { return this.ghState && this.ghState.repos ? this.ghState.repos.find(r => r.full === full) : null; }
+
+  // ---------- en línea ----------
+  get onlineFolder() { return (vscode.workspace.workspaceFolders || []).find(f => f.uri && f.uri.scheme === SCHEME) || null; }
+
+  /** {owner, repo, full, branch} si esta ventana tiene un proyecto en línea. */
+  get online() {
+    const f = this.onlineFolder;
+    if (!f) return null;
+    const [owner, repo] = norm(f.uri.path).split('/');
+    const full = owner + '/' + repo;
+    if (!validFull(full)) return null;
+    return {owner, repo, full, branch: this.context.globalState.get('arkon.gh.branch.' + full, '') || 'main', readOnly: !!this.context.globalState.get('arkon.gh.readonly.' + full, false)};
+  }
+
+  ghModelFor(on) {
+    if (!on) return null;
+    this.ghModels = this.ghModels || new Map();
+    const key = on.full + '@' + on.branch;
+    if (!this.ghModels.has(key)) {
+      const store = path.join(this.context.globalStorageUri.fsPath, 'github', on.owner + '__' + on.repo + '.json');
+      // El token se resuelve al usarlo (puede llegar después de abrir la ventana)
+      const self = this;
+      const api = new Proxy({}, {get: (o, name) => async (...args) => { const tok = await self.ghToken(); if (!tok) throw new Error('Inicia sesión con GitHub en Arkon (/github) para abrir este proyecto.'); return self.ghApi(tok)[name](...args); }});
+      this.ghModels.set(key, new RepoModel(api, on.owner, on.repo, on.branch, {store}));
+    }
+    return this.ghModels.get(key);
+  }
+
+  /** Abre un repositorio en línea en esta ventana (los archivos se leen de GitHub). */
+  async githubOpenOnline(full, branch) {
+    if (!validFull(full)) return;
+    const info = this.repoInfo(full);
+    const br = branch && validBranch(branch) ? branch : (info && info.defaultBranch) || 'main';
+    await this.context.globalState.update('arkon.gh.branch.' + full, br);
+    await this.context.globalState.update('arkon.gh.readonly.' + full, info ? !info.canPush : false);
+    const uri = vscode.Uri.from({scheme: SCHEME, path: '/' + full});
+    await vscode.commands.executeCommand('vscode.openFolder', uri, {forceNewWindow: false});
+  }
+
+  /** El sistema de archivos virtual que usa el editor para las carpetas arkon-gh:/dueño/repo */
+  githubFsProvider() {
+    const self = this;
+    const emitter = new vscode.EventEmitter();
+    const FT = vscode.FileType || {File: 1, Directory: 2};
+    const FE = vscode.FileSystemError;
+    const parse = uri => {
+      const parts = norm(uri.path).split('/');
+      const full = parts[0] + '/' + parts[1];
+      if (!validFull(full)) throw (FE ? FE.FileNotFound(uri) : new Error('No existe'));
+      const on = self.online && self.online.full === full ? self.online : {owner: parts[0], repo: parts[1], full, branch: self.context.globalState.get('arkon.gh.branch.' + full, '') || 'main'};
+      return {model: self.ghModelFor(on), rel: parts.slice(2).join('/')};
+    };
+    const wrap = async (uri, fn) => {
+      const {model, rel} = parse(uri);
+      try { await model.load(); return await fn(model, rel); }
+      catch (e) {
+        if (e.code === 'ENOENT') throw (FE ? FE.FileNotFound(uri) : e);
+        if (FE && /sesión|token|401/i.test(String(e.message))) throw FE.NoPermissions(String(e.message));
+        throw e;
+      }
+    };
+    const changed = (uri, type) => emitter.fire([{type, uri}]);
+    return {
+      onDidChangeFile: emitter.event,
+      watch: () => ({dispose() {}}),
+      stat: uri => wrap(uri, (m, rel) => { const s = m.stat(rel); return {type: s.type === 'dir' ? FT.Directory : FT.File, ctime: 0, mtime: s.changed ? Date.now() : 0, size: s.size}; }),
+      readDirectory: uri => wrap(uri, (m, rel) => m.list(rel).map(([n, ty]) => [n, ty === 'dir' ? FT.Directory : FT.File])),
+      readFile: uri => wrap(uri, async (m, rel) => new Uint8Array(await m.read(rel))),
+      writeFile: (uri, content, opts) => wrap(uri, async (m, rel) => {
+        const exists = m.fileExists(rel);
+        if (!exists && opts && opts.create === false) throw FE ? FE.FileNotFound(uri) : new Error('No existe');
+        if (exists && opts && opts.overwrite === false) throw FE ? FE.FileExists(uri) : new Error('Ya existe');
+        if (!exists) { try { await m.read(rel); } catch {} }
+        else { try { await m.read(rel); } catch {} } // carga el original para saber si volvió a quedar igual
+        m.write(rel, Buffer.from(content));
+        self.mirrorToCopy(rel, Buffer.from(content));
+        changed(uri, exists ? 1 : 2);
+        self.push();
+      }),
+      createDirectory: uri => wrap(uri, (m, rel) => { m.mkdir(rel); changed(uri, 2); }),
+      delete: uri => wrap(uri, (m, rel) => { m.remove(rel); self.mirrorToCopy(rel, null); changed(uri, 3); self.push(); }),
+      rename: (a, b) => wrap(a, async (m, rel) => {
+        const to = parse(b).rel;
+        await m.rename(rel, to);
+        self.mirrorToCopy(rel, null);
+        if (m.fileExists(to)) self.mirrorToCopy(to, await m.read(to));
+        changed(a, 3); changed(b, 2); self.push();
+      })
+    };
+  }
+
+  // ---------- copia temporal para las IAs ----------
+  onlineCopyPath(on) { return path.join(this.context.globalStorageUri.fsPath, 'en-linea', on.owner + '__' + on.repo); }
+
+  /** Carpeta de trabajo de Arkon en modo en línea: la copia temporal (o null si todavía no existe). undefined = no es en línea. */
+  onlineRoot() {
+    const on = this.online;
+    if (!on) return undefined;
+    const dir = this.onlineCopyPath(on);
+    if (fs.existsSync(path.join(dir, '.git'))) { this.onlineCopyDir = dir; return dir; }
+    this.onlineCopyDir = null;
+    return null;
+  }
+
+  gitAuthEnv(token) {
+    const env = {...process.env, GIT_TERMINAL_PROMPT: '0'};
+    if (token) {
+      // El token va solo en el entorno de este proceso, no en la configuración ni en la URL
+      env.GIT_CONFIG_COUNT = '1';
+      env.GIT_CONFIG_KEY_0 = 'http.https://github.com/.extraheader';
+      const user = 'x-access-' + 'token';
+      env.GIT_CONFIG_VALUE_0 = 'AUTHORIZATION: basic ' + Buffer.from(user + ':' + token).toString('base64');
+    }
+    return env;
+  }
+
+  cloneUrl(full) {
+    const base = cfg().get('githubCloneBase', '');
+    if (base && /^file:\/\//.test(base)) return base.replace(/\/+$/, '') + '/' + full + '.git'; // pruebas
+    return 'https://github.com/' + full + '.git';
+  }
+
+  async ensureOnlineCopy() {
+    const on = this.online;
+    if (!on) return null;
+    const dir = this.onlineCopyPath(on);
+    if (!fs.existsSync(path.join(dir, '.git'))) {
+      const token = await this.ghToken();
+      if (!token && !cfg().get('githubCloneBase', '')) { this.notice('Inicia sesión con GitHub en Arkon (/github) para que las IAs trabajen en este proyecto.'); return null; }
+      this.progress = 'Preparando una copia temporal de ' + on.full + ' para las IAs…'; this.push();
+      try { fs.rmSync(dir, {recursive: true, force: true}); } catch {}
+      fs.mkdirSync(path.dirname(dir), {recursive: true});
+      const r = await runProcess('git', ['clone', '--depth', '1', '--single-branch', '--branch', on.branch, this.cloneUrl(on.full), dir], {timeout: 300000, env: this.gitAuthEnv(token)});
+      this.progress = '';
+      if (r.code !== 0) { this.notice('No se pudo preparar la copia temporal: ' + String(r.stderr || '').replace(/AUTHORIZATION[^\n]*/gi, '').slice(-300)); return null; }
+      // Los cambios que ya hiciste en línea pasan a la copia
+      const model = this.ghModelFor(on);
+      try { await model.load(); } catch {}
+      for (const c of model.changes()) {
+        const full = path.join(dir, c.path);
+        if (c.status === 'D') { try { fs.rmSync(full, {force: true}); } catch {} }
+        else { fs.mkdirSync(path.dirname(full), {recursive: true}); fs.writeFileSync(full, model.pending.get(c.path).content); }
+      }
+    }
+    this.onlineCopyDir = dir;
+    this.syncProject();
+    return dir;
+  }
+
+  /** Lo que escribes en el editor también llega a la copia de las IAs. */
+  mirrorToCopy(rel, buf) {
+    if (!this.onlineCopyDir || !rel) return;
+    const full = path.join(this.onlineCopyDir, rel);
+    if (!full.startsWith(this.onlineCopyDir + path.sep)) return;
+    try {
+      if (buf === null) fs.rmSync(full, {recursive: true, force: true});
+      else { fs.mkdirSync(path.dirname(full), {recursive: true}); fs.writeFileSync(full, buf); }
+    } catch {}
+  }
+
+  /** Lo que cambiaron las IAs en la copia pasa a los cambios pendientes del proyecto en línea. */
+  async onlineSyncBack() {
+    const on = this.online;
+    const dir = this.onlineCopyDir;
+    if (!on || !dir || !fs.existsSync(dir)) return;
+    const model = this.ghModelFor(on);
+    try { await model.load(); } catch { return; }
+    const r = await runProcess('git', ['-C', dir, 'status', '--porcelain', '-uall', '--no-renames', '-z'], {timeout: 60000});
+    if (r.code !== 0) return;
+    const seen = new Set();
+    let skipped = 0;
+    for (const item of String(r.stdout).split('\0').filter(Boolean)) {
+      const code = item.slice(0, 2), rel = item.slice(3).replace(/\\/g, '/');
+      if (!rel || SKIP.test(rel)) { skipped++; continue; }
+      if (seen.size >= 400) { skipped++; continue; }
+      seen.add(rel);
+      if (code.includes('D')) { if (model.fileExists(rel)) model.remove(rel); continue; }
+      let buf;
+      try { buf = fs.readFileSync(path.join(dir, rel)); } catch { continue; }
+      if (buf.length > 20 * 1024 * 1024) { skipped++; continue; }
+      try { await model.read(rel); } catch {}
+      const cur = model.pending.get(rel);
+      if (!cur || cur.deleted || !cur.content.equals(buf)) model.write(rel, buf);
+    }
+    // Lo que se deshizo en la copia deja de estar pendiente
+    for (const p of [...model.pending.keys()]) if (!seen.has(p)) model.discard(p);
+    if (skipped && !this._skipWarned) { this._skipWarned = true; this.notice('Algunos archivos generados (node_modules, dist…) no se subirán a GitHub.'); }
+    this.refreshOnlineExplorer();
+    this.push();
+  }
+
+  onlineSyncSoon() {
+    clearTimeout(this._syncTimer);
+    this._syncTimer = setTimeout(() => this.onlineSyncBack().catch(() => {}), 400);
+  }
+
+  refreshOnlineExplorer() {
+    try { vscode.commands.executeCommand('workbench.files.action.refreshFilesExplorer'); } catch {}
+  }
+
+  // ---------- subir ----------
+  async githubPush() {
+    const on = this.online;
+    if (!on) { await this.gitForm(); return; }
+    if (this.state !== 'idle') { this.notice('Espera a que termine la tarea en curso.'); return; }
+    await this.onlineSyncBack();
+    const model = this.ghModelFor(on);
+    await model.load();
+    const changes = model.changes();
+    if (!changes.length) { this.notice('No hay cambios para subir a ' + on.full + '.'); return; }
+    const where = await vscode.window.showQuickPick([
+      {label: t('Subir a') + ' ' + on.branch, detail: changes.length + ' ' + t(changes.length === 1 ? 'archivo' : 'archivos') + ': ' + changes.slice(0, 4).map(c => c.path).join(', ') + (changes.length > 4 ? '…' : ''), id: 'same'},
+      {label: t('Subir a una rama nueva'), detail: t('No toca') + ' ' + on.branch + '.', id: 'branch'},
+      {label: t('Rama nueva y Pull Request'), detail: t('Para que alguien revise antes de unirlo a') + ' ' + on.branch + '.', id: 'pr'}
+    ], {placeHolder: t('¿A dónde subes los cambios de') + ' ' + on.full + '?'});
+    if (!where) return;
+    let newBranch = '';
+    if (where.id !== 'same') {
+      const v = await vscode.window.showInputBox({prompt: t('Nombre de la rama nueva'), value: 'arkon/' + new Date().toISOString().slice(0, 10) + '-' + Math.random().toString(36).slice(2, 6), validateInput: x => validBranch(x) ? null : t('Nombre de rama no válido')});
+      if (!v) return;
+      newBranch = v.trim();
+    }
+    const last = [...this.messages].reverse().find(m => m.role === 'user');
+    const message = await vscode.window.showInputBox({prompt: t('Mensaje del commit'), value: last ? String(last.text).split('\n')[0].slice(0, 72) : 'Cambios desde Arkon', ignoreFocusOut: true});
+    if (!message) return;
+    this.progress = 'Subiendo ' + changes.length + ' cambios a GitHub…'; this.push();
+    try {
+      const res = await model.commit({message, newBranch: newBranch || undefined});
+      let prUrl = '';
+      if (where.id === 'pr') {
+        try { const pr = await this.ghApi(await this.ghToken()).createPull(on.owner, on.repo, {title: message, head: newBranch, base: on.branch, body: 'Hecho con Arkon.'}); prUrl = pr && pr.html_url; }
+        catch (e) { this.notice('Se subió la rama, pero no se pudo crear el Pull Request: ' + String(e.message || e).slice(0, 160)); }
+      }
+      if (newBranch) {
+        await this.context.globalState.update('arkon.gh.branch.' + on.full, newBranch);
+        const oldKey = on.full + '@' + on.branch;
+        this.ghModels.delete(oldKey); this.ghModels.set(on.full + '@' + newBranch, model);
+      }
+      await this.resetOnlineCopy(res.branch);
+      this.progress = '';
+      this.add('system', 'Subido a GitHub: ' + res.files + ' ' + (res.files === 1 ? 'archivo' : 'archivos') + ' en ' + on.full + ' (rama ' + res.branch + ', commit ' + res.commit.slice(0, 7) + ').' + (prUrl ? ' Pull Request: ' + prUrl : ''), {kind: 'route'});
+      this.refreshOnlineExplorer();
+    } catch (e) {
+      this.progress = '';
+      const msg = String(e.message || e);
+      if (e.status === 403 || e.status === 404) this.notice('GitHub no te deja subir a ' + on.full + ' (no tienes permiso de escritura). Tus cambios siguen guardados: clona el proyecto o pide acceso.');
+      else this.notice('No se pudo subir: ' + msg.slice(0, 300));
+    }
+    this.push();
+  }
+
+  /** Tras subir: la copia temporal queda igual a GitHub sin volver a descargar todo. */
+  async resetOnlineCopy(branch) {
+    const dir = this.onlineCopyDir;
+    if (!dir || !fs.existsSync(dir)) return;
+    const env = this.gitAuthEnv(await this.ghToken());
+    const f = await runProcess('git', ['-C', dir, 'fetch', '--depth', '1', 'origin', branch], {timeout: 120000, env});
+    if (f.code === 0) {
+      await runProcess('git', ['-C', dir, 'checkout', '-q', '-B', branch], {timeout: 30000});
+      await runProcess('git', ['-C', dir, 'reset', '-q', 'FETCH_HEAD'], {timeout: 30000});
+    } else { try { fs.rmSync(dir, {recursive: true, force: true}); } catch {} this.onlineCopyDir = null; this.syncProject(); }
+  }
+
+  async githubDiscard() {
+    const on = this.online;
+    if (!on) return;
+    const model = this.ghModelFor(on);
+    const n = model.changes().length;
+    if (!n) return;
+    const ok = await vscode.window.showWarningMessage(t('¿Descartar') + ' ' + n + ' ' + t(n === 1 ? 'cambio sin subir' : 'cambios sin subir') + ' ' + t('en') + ' ' + on.full + '?', {modal: true}, 'Descartar');
+    if (ok !== 'Descartar') return;
+    model.discard();
+    if (this.onlineCopyDir) {
+      await runProcess('git', ['-C', this.onlineCopyDir, 'checkout', '--', '.'], {timeout: 30000});
+      await runProcess('git', ['-C', this.onlineCopyDir, 'clean', '-fdq'], {timeout: 30000});
+    }
+    this.refreshOnlineExplorer();
+    this.push();
+  }
+
+  async githubBranch() {
+    const on = this.online;
+    if (!on) return;
+    let branches = [];
+    try { branches = await this.ghApi(await this.ghToken()).branches(on.owner, on.repo); } catch (e) { this.notice('No se pudieron leer las ramas: ' + String(e.message || e).slice(0, 160)); return; }
+    const pick = await vscode.window.showQuickPick([{label: '$(add) ' + t('Crear rama nueva desde') + ' ' + on.branch, id: '+'}, ...branches.map(b => ({label: b, description: b === on.branch ? t('actual') : '', id: b}))], {placeHolder: t('Rama de') + ' ' + on.full});
+    if (!pick || pick.id === on.branch) return;
+    const model = this.ghModelFor(on);
+    await model.load();
+    if (pick.id === '+') {
+      const v = await vscode.window.showInputBox({prompt: t('Nombre de la rama nueva'), validateInput: x => validBranch(x) ? null : t('Nombre de rama no válido')});
+      if (!v) return;
+      try { await this.ghApi(await this.ghToken()).createRef(on.owner, on.repo, v.trim(), model.base.commit); }
+      catch (e) { this.notice('No se pudo crear la rama: ' + String(e.message || e).slice(0, 160)); return; }
+      // Los cambios sin subir se van contigo a la rama nueva
+      model.branch = v.trim(); model.save();
+      await this.context.globalState.update('arkon.gh.branch.' + on.full, v.trim());
+      this.ghModels.delete(on.full + '@' + on.branch); this.ghModels.set(on.full + '@' + v.trim(), model);
+      if (this.onlineCopyDir) await runProcess('git', ['-C', this.onlineCopyDir, 'checkout', '-q', '-b', v.trim()], {timeout: 30000});
+      this.add('system', 'Ahora trabajas en la rama ' + v.trim() + ' de ' + on.full + '.', {kind: 'route'});
+      this.push();
+      return;
+    }
+    if (model.changes().length) {
+      const ok = await vscode.window.showWarningMessage(t('Tienes cambios sin subir en') + ' ' + on.branch + '. ' + t('Súbelos o descártalos antes de cambiar de rama.'), 'Subir ahora');
+      if (ok === 'Subir ahora') await this.githubPush();
+      return;
+    }
+    await this.context.globalState.update('arkon.gh.branch.' + on.full, pick.id);
+    if (this.onlineCopyDir) { try { fs.rmSync(this.onlineCopyDir, {recursive: true, force: true}); } catch {} this.onlineCopyDir = null; }
+    await vscode.commands.executeCommand('workbench.action.reloadWindow');
+  }
+
+  // ---------- clonar ----------
+  async githubClone(full) {
+    if (!full && this.online) full = this.online.full;
+    if (!validFull(full)) return;
+    const home = os.homedir();
+    const guess = ['Proyectos', 'Projects', 'proyectos', 'projects', 'Code', 'code'].map(d => path.join(home, d)).find(d => fs.existsSync(d)) || home;
+    const picked = await vscode.window.showOpenDialog({canSelectFolders: true, canSelectFiles: false, canSelectMany: false, defaultUri: vscode.Uri.file(guess), openLabel: t('Clonar aquí')});
+    if (!picked || !picked.length) return;
+    const parent = picked[0].fsPath;
+    const dest = path.join(parent, full.split('/')[1]);
+    if (fs.existsSync(dest)) { this.notice('Ya existe la carpeta ' + dest + '. Elige otra ubicación.'); return; }
+    this.progress = 'Clonando ' + full + '…'; this.push();
+    const r = await runProcess('git', ['clone', this.cloneUrl(full), dest], {timeout: 900000, env: this.gitAuthEnv(await this.ghToken())});
+    this.progress = '';
+    if (r.code !== 0) { this.notice('No se pudo clonar: ' + String(r.stderr || '').replace(/AUTHORIZATION[^\n]*/gi, '').slice(-300)); this.push(); return; }
+    this.add('system', 'Clonado ' + full + ' en ' + dest + '.', {kind: 'route'});
+    const how = await this.askOpenInEditor(dest);
+    if (how === 'here' || how === 'new') await this.openInEditor(dest, how);
+    this.push();
+  }
+
+  githubOpenWeb(full) {
+    if (!full && this.online) full = this.online.full;
+    if (validFull(full)) vscode.env.openExternal(vscode.Uri.parse ? vscode.Uri.parse('https://github.com/' + full) : 'https://github.com/' + full);
+  }
+}
+
+module.exports = GithubFeature;

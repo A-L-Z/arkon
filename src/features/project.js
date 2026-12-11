@@ -73,10 +73,12 @@ class ProjectFeature {
     }
     choices.push(...folders.map(f => ({label: f.name, description: f.uri.fsPath, path: f.uri.fsPath})));
     choices.push({label: '$(folder-opened) Elegir carpeta local…', path: null, kind2: 'pick'});
+    choices.push({label: '$(github) Proyectos de GitHub…', description: 'Abrir en línea o clonar', path: null, kind2: 'github'});
     if (this.manualRoot) choices.push({label: '$(sync) Detección automática', description: 'Usar la carpeta abierta en VS Code', path: null, kind2: 'auto'});
     const selected = await vscode.window.showQuickPick(choices, {placeHolder: 'Proyecto que Arkon utilizará en esta ventana'});
     if (!selected) return;
     if (selected.kind2 === 'openCurrent') { await this.openInEditor(selected.path, 'here'); return; }
+    if (selected.kind2 === 'github') { await this.githubOpen(); return; }
     if (selected.kind2 === 'auto') this.manualRoot = '';
     else if (selected.path) this.manualRoot = selected.path;
     else {

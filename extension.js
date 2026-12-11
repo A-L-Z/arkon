@@ -11,6 +11,10 @@ function activate(context) {
   try { migrateStorage(context.globalStorageUri && context.globalStorageUri.fsPath); } catch {}
   provider = new Arkon(context);
   const sub = d => context.subscriptions.push(d);
+  // Proyectos de GitHub en línea (carpetas arkon-gh:/dueño/repo)
+  if (vscode.workspace.registerFileSystemProvider) {
+    try { sub(vscode.workspace.registerFileSystemProvider('arkon-gh', provider.githubFsProvider(), {isCaseSensitive: true})); } catch {}
+  }
   sub(vscode.window.registerWebviewViewProvider('arkon.chat', provider, {webviewOptions: {retainContextWhenHidden: true}}));
   // En el editor Arkon el chat es el panel principal: se muestra a la derecha al abrir cada ventana.
   if (isArkonEditor()) require('./src/zedbar').createZedBar(context);
@@ -56,12 +60,10 @@ function activate(context) {
   cmd('arkon.timeline', () => provider.timeline());
   cmd('arkon.conversations', () => provider.convPick());
   cmd('arkon.welcome', () => provider.welcomeStart());
-  cmd('arkon.openMap', () => provider.openMap());
-  cmd('arkon.publish', () => provider.publish(''));
-  cmd('arkon.newProject', () => provider.newProject());
-  cmd('arkon.timeline', () => provider.timeline());
-  cmd('arkon.conversations', () => provider.convPick());
-  cmd('arkon.welcome', () => provider.welcomeStart());
+  cmd('arkon.githubProjects', () => provider.githubOpen());
+  cmd('arkon.githubPush', () => provider.githubPush());
+  cmd('arkon.security', () => provider.securityAudit(''));
+  cmd('arkon.design', () => provider.designSetup());
   // Actualizaciones y donaciones
   try { require('./src/updater').activateUpdater(context); } catch {}
   sub(vscode.languages.registerCodeActionsProvider({scheme: 'file'}, {

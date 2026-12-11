@@ -43,7 +43,7 @@ W(path.join(PROJ,'helpers.py'),'def limpiar(s):\n    return s.strip()\n');
  await p.handle({type:'task',text:'cambia el IVA en src/util.js'});
  const cin=R('/tmp/t7_codex_in');
  ok(/MAPA DEL PROYECTO/.test(cin) && /Archivos centrales/.test(cin),'Codex recibe el mapa del proyecto en sus instrucciones');
- ok(cin.indexOf('MAPA DEL PROYECTO')>0 && !/\.env|helpers\n/.test(cin.slice(cin.indexOf('MAPA'), cin.indexOf('REGLAS'))),'el mapa no menciona archivos de claves');
+ ok(cin.indexOf('MAPA DEL PROYECTO')>0 && !/\.env|helpers\n/.test(cin.slice(cin.indexOf('MAPA'), cin.indexOf('CÓDIGO SEGURO')>0?cin.indexOf('CÓDIGO SEGURO'):cin.indexOf('REGLAS'))),'el mapa no menciona archivos de claves');
  const hist=g.load().history;
  ok(hist.length>=1 && hist[hist.length-1].base,'cada cambio queda en el historial del mapa con su punto de control');
  const v=g.view();

@@ -1,5 +1,10 @@
 # Historial de cambios
 
+## 5.6.0 — IA local en un clic
+- **Preparar IA local hace todo:** si Ollama no está instalado, abre la terminal con el comando y sigue solo cuando termina; si está instalado pero cerrado, lo abre; luego descarga el modelo ideal para tu equipo (programar + autocompletar), lo deja configurado, lo prueba y te dice qué tan rápido responde. Antes solo instalaba Ollama y no descargaba el modelo.
+- Corregido: Arkon recordaba que Ollama estaba cerrado aunque ya estuviera abierto.
+- **Más rápido con modelos pequeños:** si mencionas un archivo con @, la IA local va directo al cambio sin gastar una llamada en planear; con modelos de 3B o menos, máximo dos pasos y menos contexto por paso.
+
 ## 5.5.0 — Crear repositorios desde Arkon
 - **Nuevo repositorio** en Proyectos de GitHub: nombre, tu cuenta o una organización, privado o público y una plantilla (vacío, página web, React, Next.js, Express, FastAPI o Python). Arkon lo crea en GitHub, sube la plantilla en el primer commit y lo abre en línea para editarlo ahí mismo, o lo clona.
 - **`/nuevo-proyecto`** ahora pregunta si también quieres crear el repositorio en GitHub y subir el proyecto; queda conectado (`origin`) sin guardar el token.

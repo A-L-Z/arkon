@@ -1,5 +1,6 @@
 'use strict';
-const {vscode, cfg, lang} = require('../shared');
+const {vscode, fs, cfg, lang, t, runProcess, buildEnv} = require('../shared');
+const {spawn} = require('child_process');
 const llm = require('../../lib/llm');
 const hardware = require('../../lib/hardware');
 const localAgent = require('../../lib/localagent');
@@ -87,6 +88,7 @@ class LocalFeature {
         ctxChars: Math.floor(ctxTokens * 2.6),
         maxAttempts: cfg().get('localAttempts', 3),
         english: lang() === 'en',
+        tiny: (() => { const b = hardware.modelParams(model); return b > 0 && b <= 3; })(),
         cancelled: () => token !== this.runId || ac.signal.aborted,
         onProgress: text => { this.progress = text; this.post({type: 'progress', text}); },
         ask: (messages, o) => llm.chatLocal({provider, model, messages, schema: o.schema, maxTokens: o.maxTokens, ollama, cfg: this.llmCfg(), signal: ac.signal,
@@ -103,35 +105,134 @@ class LocalFeature {
     } finally { hardware.busy.local = false; if (this.brainAbort === ac) this.brainAbort = null; }
   }
 
-  /** Descarga lo recomendado para este equipo y deja todo listo para el modo privado. */
+  /** Comando para instalar Ollama en este sistema (null = solo con el instalador de ollama.com). */
+  ollamaInstallCmd() {
+    if (process.platform === 'linux') {
+      if (fs.existsSync('/etc/arch-release')) return 'sudo pacman -S --needed ollama && sudo systemctl enable --now ollama';
+      return 'curl -fsSL https://ollama.com/install.sh | sh';
+    }
+    if (process.platform === 'darwin') return fs.existsSync('/opt/homebrew/bin/brew') || fs.existsSync('/usr/local/bin/brew') ? 'brew install ollama && brew services start ollama' : null;
+    if (process.platform === 'win32') return 'winget install --id Ollama.Ollama -e';
+    return null;
+  }
+
+  async ollamaInstalled() {
+    try { const r = await runProcess('ollama', ['--version'], {timeout: 8000}); return r.code === 0; } catch { return false; }
+  }
+
+  /** Arranca Ollama sin pedir contraseña (queda corriendo en segundo plano). */
+  startOllama() {
+    try {
+      if (process.platform === 'darwin' && fs.existsSync('/Applications/Ollama.app')) { spawn('open', ['-a', 'Ollama'], {detached: true, stdio: 'ignore'}).unref(); return true; }
+      const child = spawn('ollama', ['serve'], {detached: true, stdio: 'ignore', windowsHide: true, env: buildEnv()});
+      child.on('error', () => {});
+      child.unref();
+      return true;
+    } catch { return false; }
+  }
+
+  setupStep(text, extra = {}) { this.localSetupState = text ? {text, ...extra} : null; this.push(); }
+
+  /** Espera a que Ollama responda (mientras se instala en la terminal o arranca). */
+  async waitOllama(seconds) {
+    const until = Date.now() + seconds * 1000;
+    const every = Number(cfg().get('localSetupPollMs', 2500));
+    while (Date.now() < until) {
+      if (this.localSetupCancel) return null;
+      const st = await llm.localStatus(this.llmCfg()).catch(() => null);
+      if (st && st.ollama.running) return st;
+      await new Promise(r => setTimeout(r, every));
+    }
+    return null;
+  }
+
+  /**
+   * Preparar IA local, todo en un clic: instala o arranca Ollama, descarga el modelo recomendado
+   * para este equipo (programar + autocompletar), lo deja configurado y prueba que responda.
+   */
   async localSetup() {
+    if (this.localSetupState) { this.notice('Ya se está preparando la IA local.'); return; }
     const hw = await this.hardwareInfo(true);
     if (!hw) { this.notice('No se pudo revisar el equipo.'); return; }
     const rec = hardware.recommend(hw);
-    if (!this.localInfo) this.localInfo = await llm.localStatus(this.llmCfg()).catch(() => null);
-    if (!this.localInfo || !this.localInfo.ollama.running) {
-      const go = await vscode.window.showWarningMessage('Para la IA local necesitas Ollama abierto.', 'Instalar Ollama', 'Cancelar');
-      if (go === 'Instalar Ollama') await this.installOllama();
-      return;
-    }
-    const have = new Set(this.localInfo.ollama.models.map(m => m.name));
+    let st = await llm.localStatus(this.llmCfg()).catch(() => null);
+    const running = !!(st && st.ollama.running);
+    const installed = running || await this.ollamaInstalled();
+    const have = new Set(running ? st.ollama.models.map(m => m.name) : []);
     const need = [rec.agent, rec.complete].filter(m => !have.has(m));
-    const msg = 'Tu equipo: ' + rec.reason + '.\nRecomendado (nivel ' + rec.label + '):\n• ' + rec.agent + ' (' + rec.sizes.agent + ') para programar\n• ' + rec.complete + ' (' + rec.sizes.complete + ') para autocompletar' +
-      (need.length ? '\n\nSe descargará: ' + need.join(', ') + '.' : '\n\nYa los tienes descargados.');
-    const ok = await vscode.window.showInformationMessage(msg, {modal: true}, need.length ? 'Descargar y usar' : 'Usar estos modelos');
-    if (!ok) return;
-    for (const m of need) {
-      await this.modelPull(m);
-      const st = await llm.localStatus(this.llmCfg()).catch(() => null);
-      if (!st || !st.ollama.models.some(x => x.name === m)) return; // falló o se canceló
+    const steps = [];
+    if (!installed) steps.push(t('Instalar Ollama (el programa que corre la IA en tu computadora)'));
+    else if (!running) steps.push(t('Abrir Ollama'));
+    for (const m of need) steps.push(t('Descargar') + ' ' + m + ' (' + (m === rec.agent ? rec.sizes.agent + ', ' + t('para programar') : rec.sizes.complete + ', ' + t('para autocompletar')) + ')');
+    steps.push(t('Probar que responda rápido'));
+    const ok = await vscode.window.showInformationMessage(t('Tu equipo:') + ' ' + rec.reason + '.\n' + t('Lo ideal para no ponerlo lento (nivel') + ' ' + t(rec.label) + '): ' + rec.agent + '.\n\n' + t('Arkon va a:') + '\n' + steps.map((x, i) => (i + 1) + '. ' + x).join('\n'),
+      {modal: true}, 'Preparar todo');
+    if (ok !== 'Preparar todo') return;
+    this.localSetupCancel = false;
+    try {
+      // 1) Ollama
+      if (!running) {
+        if (installed) {
+          this.setupStep('Abriendo Ollama…');
+          this.startOllama();
+          st = await this.waitOllama(40);
+          if (!st) throw new Error(t('Ollama está instalado pero no arrancó. Ábrelo tú (en Linux: ollama serve) y vuelve a presionar Preparar IA local.'));
+        } else {
+          const cmd = this.ollamaInstallCmd();
+          if (!cmd) {
+            vscode.env.openExternal(vscode.Uri.parse('https://ollama.com/download'));
+            this.setupStep('Instala Ollama desde la página que se abrió; Arkon sigue solo cuando esté listo…', {cancel: true});
+          } else {
+            const term = vscode.window.createTerminal({name: 'Arkon · Ollama'});
+            term.show();
+            term.sendText(cmd);
+            this.setupStep('Instalando Ollama en la terminal (escribe tu contraseña si te la pide). Arkon sigue solo cuando termine…', {cancel: true});
+          }
+          st = await this.waitOllama(Number(cfg().get('localSetupWaitSec', 900)));
+          if (!st && !this.localSetupCancel && await this.ollamaInstalled()) { this.startOllama(); st = await this.waitOllama(40); }
+          if (!st) throw new Error(this.localSetupCancel ? '' : t('No se detectó Ollama funcionando. Cuando termine de instalarse, vuelve a presionar Preparar IA local.'));
+        }
+      }
+      // 2) Modelos
+      const now = new Set(st.ollama.models.map(m => m.name));
+      for (const m of [rec.agent, rec.complete]) {
+        if (now.has(m) || this.localSetupCancel) continue;
+        this.setupStep('Descargando ' + m + '…');
+        await this.modelPull(m);
+        const after = await llm.localStatus(this.llmCfg()).catch(() => null);
+        if (!after || !after.ollama.models.some(x => x.name === m)) throw new Error(this.localSetupCancel ? '' : t('No se pudo descargar') + ' ' + m + '.');
+      }
+      if (this.localSetupCancel) throw new Error('');
+      // 3) Configurar
+      await cfg().update('localProvider', 'ollama', G);
+      await cfg().update('localModel', rec.agent, G);
+      await cfg().update('autocompleteModel', rec.complete, G);
+      if (cfg().get('autocomplete', 'auto') === 'off') await cfg().update('autocomplete', 'auto', G);
+      // 4) Probar (y dejarlo cargado para que la primera tarea no espere)
+      this.setupStep('Probando ' + rec.agent + '…');
+      await this.hardwareInfo();
+      let speed = 0, secs = 0;
+      try {
+        const t0 = Date.now();
+        const r = await llm.chatLocal({provider: 'ollama', model: rec.agent, messages: [{role: 'user', content: 'Escribe una función de JavaScript que sume dos números. Solo el código.'}], maxTokens: 80, ollama: this.localOllama(), cfg: this.llmCfg(), timeoutMs: 180000});
+        secs = Math.round((Date.now() - t0) / 100) / 10;
+        speed = r.speed || 0;
+      } catch {}
+      this.setupStep('');
+      await this.modelsRefresh();
+      const speedTxt = speed ? ' · ' + Math.round(speed) + ' ' + t('palabras por segundo') + (speed < 6 ? ' (' + t('lento: usa tareas cortas y menciona el archivo con @') + ')' : '') : secs ? ' · ' + t('primera respuesta en') + ' ' + secs + ' s' : '';
+      this.add('system', 'IA local lista: ' + rec.agent + ' para programar y ' + rec.complete + ' para autocompletar' + speedTxt + '. Arkon le da a la IA solo lo necesario, un archivo a la vez, y revisa cada cambio.', {kind: 'route'});
+      const priv = this.privateMode ? null : await vscode.window.showInformationMessage(t('Listo. ¿Activar el modo privado para programar solo con la IA local?'), 'Activar', 'Ahora no');
+      if (priv === 'Activar') await this.setPrivate(true);
+    } catch (e) {
+      this.setupStep('');
+      if (e && e.message) this.notice(e.message);
     }
-    await cfg().update('localProvider', 'ollama', G);
-    await cfg().update('localModel', rec.agent, G);
-    await cfg().update('autocompleteModel', rec.complete, G);
-    await this.modelsRefresh();
-    const priv = this.privateMode ? null : await vscode.window.showInformationMessage('Listo. ¿Activar el modo privado para programar solo con la IA local?', 'Activar', 'Ahora no');
-    if (priv === 'Activar') await this.setPrivate(true);
+    this.localSetupCancel = false;
+    this.push();
   }
+
+  localSetupStop() { this.localSetupCancel = true; this.modelPullCancel && this.modelPullCancel(); this.setupStep(''); }
 
   localSnapshot() {
     if (!this.hw) return null;
@@ -144,7 +245,8 @@ class LocalFeature {
       heavy: !!(model && b && recB && b > recB), // el modelo elegido es más grande de lo que conviene
       light: cfg().get('localLight', true) !== false,
       agentMode: cfg().get('localAgent', 'auto'),
-      usingAgent: this.useLocalAgent()
+      usingAgent: this.useLocalAgent(),
+      setup: this.localSetupState || null
     };
   }
 

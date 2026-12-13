@@ -1396,9 +1396,16 @@
         }
         box.append(recs);
         if (mc.heavy) box.append(el('div', 'machine-warn', 'El modelo elegido es más grande de lo que conviene para este equipo; puede ponerse lento.'));
-        const bt = el('div', 'rowbtns');
-        bt.append(button('Preparar IA local', 'btn primary', () => post('localSetup'), 'Descarga los modelos recomendados y los deja listos'));
-        box.append(bt);
+        if (mc.setup) {
+          const su = el('div', 'machine-setup');
+          su.append(el('span', 'spinner'), el('span', null, mc.setup.text));
+          if (mc.setup.cancel) su.append(button('Cancelar', 'linkbtn', () => post('localSetupStop')));
+          box.append(su);
+        } else {
+          const bt = el('div', 'rowbtns');
+          bt.append(button('Preparar IA local', 'btn primary', () => post('localSetup'), 'Instala Ollama si falta, descarga el modelo ideal para tu equipo y lo deja listo'));
+          box.append(bt);
+        }
         ms.append(box);
         const rlg = el('div', 'prow'); const tlg = el('div', 'ptext');
         tlg.append(el('div', 'ptitle', 'Modo ligero'), el('div', 'muted', 'Deja núcleos libres, usa menos memoria y descarga el modelo a los pocos minutos sin uso. El autocompletado espera mientras la IA local trabaja.'));

@@ -408,6 +408,7 @@ class Arkon {
         case 'deleteKey': await this.deleteKey(String(m.provider || '')); break;
         case 'modelPull': await this.modelPull(String(m.name || '')); break;
         case 'localSetup': await this.localSetup(); break;
+        case 'localSetupStop': this.localSetupStop(); break;
         case 'githubSignIn': await this.githubSignIn(String(m.method || '')); break;
         case 'githubSignOut': await this.githubSignOut(); break;
         case 'githubRefresh': await this.githubRefresh(true); break;

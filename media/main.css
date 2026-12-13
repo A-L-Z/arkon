@@ -540,3 +540,5 @@ a.btn { text-decoration: none; display: inline-block; }
 .secsrc { font-size: 10.5px; border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; color: var(--muted); }
 .gh-srow { display: flex; gap: 8px; align-items: center; }
 .gh-srow .gh-search { flex: 1; min-width: 0; }
+.machine-setup { display: flex; align-items: center; gap: 8px; font-size: 12.5px; flex-wrap: wrap; }
+.machine-setup .linkbtn { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font-size: 12px; }

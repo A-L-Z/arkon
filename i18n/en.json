@@ -1102,5 +1102,18 @@
   "Repositorio creado:": "Repository created:",
   "privado": "private",
   "¿Crear también el repositorio en GitHub y subir el proyecto?": "Also create the GitHub repository and push the project?",
-  "Solo en mi computadora": "Only on my computer"
+  "Solo en mi computadora": "Only on my computer",
+  "Instalar Ollama (el programa que corre la IA en tu computadora)": "Install Ollama (the program that runs the AI on your computer)",
+  "Abrir Ollama": "Open Ollama",
+  "Probar que responda rápido": "Check that it answers quickly",
+  "Lo ideal para no ponerlo lento (nivel": "Best fit so it doesn't slow down (level",
+  "Arkon va a:": "Arkon will:",
+  "Preparar todo": "Set up everything",
+  "Abriendo Ollama…": "Opening Ollama…",
+  "Instalando Ollama en la terminal (escribe tu contraseña si te la pide). Arkon sigue solo cuando termine…": "Installing Ollama in the terminal (type your password if asked). Arkon continues on its own when it finishes…",
+  "Instala Ollama desde la página que se abrió; Arkon sigue solo cuando esté listo…": "Install Ollama from the page that opened; Arkon continues on its own when it's ready…",
+  "palabras por segundo": "words per second",
+  "primera respuesta en": "first answer in",
+  "lento: usa tareas cortas y menciona el archivo con @": "slow: use short tasks and mention the file with @",
+  "Instala Ollama si falta, descarga el modelo ideal para tu equipo y lo deja listo": "Installs Ollama if missing, downloads the best model for your computer and gets it ready"
 }

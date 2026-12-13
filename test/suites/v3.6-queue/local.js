@@ -43,7 +43,7 @@ srv.listen(0,'127.0.0.1',async()=>{
   ok(/const B = 20;/.test(R(PROJ+'/src/app.js')),'el cambio quedó aplicado');
   ok(editTry===2,'cuando el bloque no coincide, el modelo corrige con el aviso exacto');
   const chats=seen.filter(s=>s.url==='/api/chat').map(s=>JSON.parse(s.body));
-  ok(chats[0].format && chats[0].format.properties && chats[0].format.properties.pasos,'el plan se pide con respuesta obligada a un esquema JSON');
+  ok(!chats.some(c=>c.format),'si mencionas un solo archivo con @, Arkon va directo al cambio (sin gastar una llamada en planear)');
   ok(chats.every(c=>c.keep_alive==='3m' && c.options && c.options.num_ctx>0 && c.options.num_thread>0),'modo ligero: contexto acotado, núcleos libres y el modelo se descarga pronto');
   const ch=msgs().filter(m=>m.role==='changes').pop();
   ok(ch && ch.files.some(f=>f.path==='src/app.js'),'aparece la tarjeta de cambios para revisar o deshacer');
@@ -55,6 +55,8 @@ srv.listen(0,'127.0.0.1',async()=>{
   vscode._conf.verifyCommand='node -e "const s=require(\'fs\').readFileSync(\'src/app.js\',\'utf8\');if(!/const C/.test(s)){console.error(\'ReferenceError: C is not defined en src/app.js\');process.exit(1)}"';
   await p.handle({type:'task',text:'usa la constante C en el total'});
   ok(verifyFixed && /const C = 3;/.test(R(PROJ+'/src/app.js')),'con la verificación fallando, la IA local corrige usando el error');
+  const plans=seen.filter(x=>x.url==='/api/chat').map(x=>JSON.parse(x.body)).filter(c=>c.format);
+  ok(plans.length&&plans[0].format.properties.pasos,'sin archivo mencionado, el plan se pide con respuesta obligada a un esquema JSON');
   const v=msgs().filter(m=>m.role==='verify').pop();
   ok(v && v.ok,'la verificación termina correcta');
   vscode._conf.verifyCommand='off';

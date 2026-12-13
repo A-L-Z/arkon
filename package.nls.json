@@ -136,5 +136,9 @@
   "config.designRules": "In visual tasks, give the AIs the project's design direction and rules so it doesn't look AI-made.",
   "config.designAudit": "The Eyes rate the page design (fonts, contrast, small buttons, repeated blocks).",
   "config.githubApiUrl": "GitHub Enterprise API address (empty = github.com).",
-  "config.githubCloneBase": "Tests only: local origin for repositories (file://)."
+  "config.githubCloneBase": "Tests only: local origin for repositories (file://).",
+  "config.securityTools": "In /seguridad, use Semgrep, Gitleaks and OSV-Scanner if installed.",
+  "config.securityAi": "AI audit in /seguridad: with the button (manual) or always.",
+  "config.securityAiModel": "Claude model for the AI audit (empty = the usual one). E.g. opus for a deeper review.",
+  "config.securityToolTimeout": "Maximum seconds for each security tool."
 }

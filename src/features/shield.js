@@ -1,6 +1,7 @@
 'use strict';
-const {vscode, fs, path, cfg, t} = require('../shared');
+const {vscode, fs, path, cfg, t, runProcess} = require('../shared');
 const sec = require('../../lib/secscan');
+const tl = require('../../lib/sectools');
 const versions = require('../../lib/versions');
 const design = require('../../lib/design');
 
@@ -50,28 +51,124 @@ class ShieldFeature {
     return this._verCache.list;
   }
 
-  /** /seguridad: auditoría completa (código + dependencias) */
+  /** Ejecuta un programa; si no existe devuelve code 127 en lugar de fallar. */
+  async secExec(cmd, args, opts = {}) {
+    try { return await runProcess(cmd, args, {cwd: opts.cwd, timeout: opts.timeout || 120000}); }
+    catch (e) { return {code: 127, stdout: '', stderr: String(e.message || e), error: String(e.code || e.message || e)}; }
+  }
+
+  /** /seguridad: auditoría completa. "/seguridad ia" o "completa" agrega la auditoría con IA. */
   async securityAudit(arg) {
+    arg = String(arg || '').trim();
+    if (!this.project && this.online) { await this.ensureOnlineCopy(); this.syncProject(); }
     if (!this.project) { this.notice('Selecciona un proyecto primero.'); return; }
     if (this.state !== 'idle') { this.notice('Espera a que termine la tarea en curso.'); return; }
-    if (/^(ataque|ataques|pruebas|attack)/i.test(String(arg || ''))) { await this.attackTests(); return; }
+    if (/^(ataque|ataques|pruebas|attack)/i.test(arg)) { await this.attackTests(); return; }
+    if (/^(informe|reporte|report)/i.test(arg)) { await this.securityReport(); return; }
+    const withAi = /^(ia|ai|completa|completo|full|todo)$/i.test(arg) || cfg().get('securityAi', 'manual') === 'always';
+    const root = this.project;
     this.state = 'running'; this.startedAt = Date.now(); this.currentTask = 'Revisión de seguridad';
-    this.progress = 'Revisando el código…'; this.push();
-    const card = this.add('seguridad', '', {findings: [], total: 0, counts: {alta: 0, media: 0, baja: 0}, scope: 'project', status: 'running', deps: []});
+    const step = text => { this.progress = text; this.push(); };
+    step('Revisando el código con las reglas de Arkon…');
+    const card = this.add('seguridad', '', {findings: [], total: 0, counts: {alta: 0, media: 0, baja: 0}, scope: 'project', status: 'running', deps: [], tools: []});
     try {
-      const findings = sec.scanProject(this.project);
-      try { findings.push(...versions.obsoleteDeps(versions.projectVersions(this.project))); } catch {}
-      let deps = [], depsError = '';
-      const depList = sec.dependencies(this.project);
-      if (depList.length && cfg().get('securityDeps', true) !== false && !this.privateMode) {
-        this.progress = 'Revisando ' + depList.length + ' dependencias en la base pública de vulnerabilidades (OSV)…'; this.push();
-        try { deps = await sec.checkDependencies(depList, {base: cfg().get('osvUrl', '') || undefined}); }
-        catch (e) { depsError = 'No se pudo consultar OSV: ' + String(e.message || e).slice(0, 120); }
-      } else if (depList.length && this.privateMode) depsError = 'Modo privado: las dependencias no se revisaron en internet.';
-      Object.assign(card, {findings: findings.slice(0, 60), total: findings.length, counts: sec.counts(findings), status: 'done', deps, depsError, depsChecked: depList.length});
-      this.lastAudit = {findings, deps, at: Date.now()};
+      const lists = [sec.scanProject(root).map(f => ({...f, source: 'Arkon'}))];
+      try { lists[0].push(...versions.obsoleteDeps(versions.projectVersions(root)).map(f => ({...f, source: 'Arkon'}))); } catch {}
+      const tools = [];
+      let scannerDeps = null;
+      const exec = (c, a, o) => this.secExec(c, a, o);
+      if (cfg().get('securityTools', true) !== false) {
+        for (const [id, run] of [['semgrep', tl.runSemgrep], ['gitleaks', tl.runGitleaks], ['osv-scanner', tl.runOsvScanner]]) {
+          const t = {id, label: tl.TOOLS[id].label, what: tl.TOOLS[id].what, status: 'missing', count: 0};
+          tools.push(t);
+          // Semgrep descarga sus reglas y OSV-Scanner consulta la base en internet: no en modo privado
+          if (this.privateMode && id !== 'gitleaks') { t.status = 'private'; continue; }
+          if (!(await tl.available(exec, id))) continue;
+          step('Revisando con ' + t.label + '…');
+          try {
+            const res = await run(exec, root, {timeout: cfg().get('securityToolTimeout', 300) * 1000});
+            if (id === 'osv-scanner') { scannerDeps = res; t.count = res.length; }
+            else { lists.push(res); t.count = res.length; }
+            t.status = 'ok';
+          } catch (e) { t.status = 'error'; t.error = String(e.message || e).slice(0, 160); }
+        }
+      }
+      let deps = scannerDeps || [], depsError = '', depsChecked = 0;
+      if (!scannerDeps) {
+        const depList = sec.dependencies(root);
+        depsChecked = depList.length;
+        if (depList.length && cfg().get('securityDeps', true) !== false && !this.privateMode) {
+          step('Revisando ' + depList.length + ' dependencias en la base pública de vulnerabilidades (OSV)…');
+          try { deps = await sec.checkDependencies(depList, {base: cfg().get('osvUrl', '') || undefined}); }
+          catch (e) { depsError = 'No se pudo consultar OSV: ' + String(e.message || e).slice(0, 120); }
+        } else if (depList.length && this.privateMode) depsError = 'Modo privado: las dependencias no se revisaron en internet.';
+      }
+      let findings = sec.sortFindings(tl.merge(lists));
+      Object.assign(card, {findings: findings.slice(0, 80), total: findings.length, counts: sec.counts(findings), deps, depsError, depsChecked, tools});
+      this.lastAudit = {project: root, findings, deps, tools, ai: 0, at: Date.now()};
+      if (withAi) await this.securityAiAudit(card.id, true);
+      card.status = 'done';
     } catch (e) { Object.assign(card, {status: 'error', error: String(e.message || e).slice(0, 300)}); }
     this.state = 'idle'; this.progress = ''; this.save(); this.push();
+  }
+
+  /** Auditoría con IA: lee las partes delicadas y busca lo que las reglas no ven (permisos, lógica, datos). */
+  async securityAiAudit(msgId, inner) {
+    const card = this.messages.find(m => m.id === msgId && m.role === 'seguridad');
+    if (!card || !this.project) return;
+    if (!inner && this.state !== 'idle') { this.notice('Espera a que termine la tarea en curso.'); return; }
+    if (!inner) { this.state = 'running'; this.startedAt = Date.now(); this.currentTask = 'Auditoría con IA'; }
+    const root = this.project;
+    card.aiStatus = 'running'; this.progress = 'La IA está leyendo las partes delicadas del proyecto…'; this.push();
+    try {
+      const files = tl.sensitiveFiles(root, sec.listFiles(root));
+      if (!files.length) { card.aiStatus = 'none'; card.aiNote = 'No se encontraron archivos con sesión, permisos, pagos o datos de usuarios.'; }
+      else {
+        const prev = (this.lastAudit && this.lastAudit.project === root ? this.lastAudit.findings : card.findings) || [];
+        const prompt = tl.aiPrompt(files, {stack: Object.keys(sec.stackOf(root)).filter(k => sec.stackOf(root)[k]).join(', '), already: prev.map(f => f.file + ':' + f.line + ' ' + f.title)});
+        const r = await this.callClaude(prompt, cfg().get('securityAiModel', '') || undefined, {system: tl.AI_SYSTEM});
+        const found = tl.parseAi(r && r.text, files);
+        const all = sec.sortFindings(tl.merge([prev, found]));
+        Object.assign(card, {findings: all.slice(0, 80), total: all.length, counts: sec.counts(all), aiStatus: 'done', aiCount: found.length, aiFiles: files.map(f => f.file)});
+        if (this.lastAudit && this.lastAudit.project === root) Object.assign(this.lastAudit, {findings: all, ai: found.length});
+      }
+    } catch (e) { card.aiStatus = 'error'; card.aiNote = 'La IA no pudo hacer la auditoría: ' + String(e.message || e).slice(0, 200); }
+    if (!inner) { this.state = 'idle'; this.progress = ''; }
+    this.save(); this.push();
+  }
+
+  /** Informe en Markdown para compartir (sin valores de claves). */
+  async securityReport(msgId) {
+    const card = msgId ? this.messages.find(m => m.id === msgId && m.role === 'seguridad') : [...this.messages].reverse().find(m => m.role === 'seguridad' && m.scope === 'project' && m.status === 'done');
+    if (!card) { this.notice('Primero ejecuta /seguridad.'); return; }
+    const a = this.lastAudit && this.lastAudit.project === this.project ? this.lastAudit : {findings: card.findings, deps: card.deps || [], tools: card.tools || [], ai: card.aiCount || 0};
+    const date = new Date().toISOString().slice(0, 10);
+    const name = this.online ? this.online.full : path.basename(this.project || 'proyecto');
+    const md = tl.report({project: name, date, findings: a.findings, deps: a.deps || [], tools: a.tools || [], ai: a.ai});
+    let target = null;
+    const def = path.join(this.online ? require('os').homedir() : this.project, 'informe-seguridad-' + date + '.md');
+    if (vscode.window.showSaveDialog) {
+      const u = await vscode.window.showSaveDialog({defaultUri: vscode.Uri.file(def), filters: {Markdown: ['md']}, saveLabel: t('Guardar informe')});
+      if (!u) return;
+      target = u.fsPath;
+    } else target = def;
+    fs.writeFileSync(target, md);
+    card.report = target; this.save();
+    try { await vscode.window.showTextDocument(vscode.Uri.file(target)); } catch {}
+    this.notice('Informe guardado en ' + target + '. No incluye los valores de las claves encontradas.');
+    this.push();
+  }
+
+  /** Abre una terminal con el comando para instalar la herramienta (el usuario lo ve y lo confirma). */
+  securityInstall(id) {
+    const tool = tl.TOOLS[id];
+    if (!tool) return;
+    const cmd = tool.install[process.platform] || tool.install.linux;
+    const term = vscode.window.createTerminal({name: 'Instalar ' + tool.label});
+    term.show();
+    // Solo se escribe el comando; se ejecuta cuando el usuario presiona Enter
+    term.sendText(cmd.split('   #')[0], false);
+    this.notice('Revisa el comando en la terminal y presiona Enter para instalar ' + tool.label + '. Guía: ' + tool.url);
   }
 
   /** Botón Corregir: una tarea normal para la IA con los hallazgos. */

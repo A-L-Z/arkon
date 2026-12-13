@@ -1073,5 +1073,16 @@
   "Técnico y preciso": "Technical and precise",
   "Lujo minimalista": "Minimal luxury",
   "Juvenil y con energía": "Young and energetic",
-  "Institucional y confiable": "Institutional and trustworthy"
+  "Institucional y confiable": "Institutional and trustworthy",
+  "Auditoría con IA": "AI audit",
+  "Exportar informe": "Export report",
+  "no instalada": "not installed",
+  "no en modo privado": "not in private mode",
+  "La IA está leyendo las partes delicadas del proyecto…": "The AI is reading the sensitive parts of the project…",
+  "Auditoría con IA:": "AI audit:",
+  "hallazgos en": "findings in",
+  "archivos delicados.": "sensitive files.",
+  "Guardar informe": "Save report",
+  "Revisando con": "Checking with",
+  "Revisando el código con las reglas de Arkon…": "Checking the code with Arkon's rules…"
 }

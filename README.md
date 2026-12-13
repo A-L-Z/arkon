@@ -50,7 +50,7 @@ Al abrir Arkon por primera vez, un asistente revisa todo lo anterior y te ayuda 
 
 **Proyectos de GitHub.** Con `/github` inicias sesión y ves tus repositorios y los de tus organizaciones. Ábrelos en línea sin descargar nada (subes los cambios con un commit, a una rama nueva o con Pull Request) o clónalos.
 
-**Escudo de seguridad, versiones actuales y diseño.** Las IAs reciben reglas de código seguro, las versiones exactas de tus librerías y la dirección de diseño del proyecto. Arkon revisa la seguridad de cada cambio, `/seguridad` revisa todo el proyecto y sus dependencias, y los Ojos califican el diseño para que no se note hecho con IA.
+**Escudo de seguridad, versiones actuales y diseño.** Las IAs reciben reglas de código seguro, las versiones exactas de tus librerías y la dirección de diseño del proyecto. Arkon revisa la seguridad de cada cambio, `/seguridad` revisa todo el proyecto, su historial y sus dependencias (con Semgrep, Gitleaks y OSV-Scanner si los tienes), puede hacer una auditoría con IA de permisos, pagos y datos personales, y exporta un informe; y los Ojos califican el diseño para que no se note hecho con IA.
 
 **IA local ligera.** Arkon revisa tu equipo y te recomienda el modelo que cabe sin ponerlo lento: en una Mac de 8 GB, `qwen2.5-coder:3b`; en una de 16 GB, el de 7B. Con modelos pequeños programa el agente de Arkon: elige los archivos, divide la tarea en pasos cortos, cambia un archivo a la vez, revisa la sintaxis y le devuelve al modelo cualquier error para que lo corrija. El modo ligero deja núcleos libres y descarga el modelo cuando no lo usas. *Ajustes › Modelos › Preparar IA local* lo instala todo.
 

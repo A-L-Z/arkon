@@ -136,5 +136,9 @@
   "config.designRules": "En tareas visuales, dar a las IAs la dirección de diseño del proyecto y las reglas para que no se note hecho con IA.",
   "config.designAudit": "Los Ojos califican el diseño de la página (fuentes, contraste, botones pequeños, bloques repetidos).",
   "config.githubApiUrl": "Dirección de la API de GitHub Enterprise (vacío = github.com).",
-  "config.githubCloneBase": "Solo para pruebas: origen local de los repositorios (file://)."
+  "config.githubCloneBase": "Solo para pruebas: origen local de los repositorios (file://).",
+  "config.securityTools": "En /seguridad, usar Semgrep, Gitleaks y OSV-Scanner si están instalados.",
+  "config.securityAi": "Auditoría con IA en /seguridad: con el botón (manual) o siempre.",
+  "config.securityAiModel": "Modelo de Claude para la auditoría con IA (vacío = el de siempre). Ej.: opus para revisar más a fondo.",
+  "config.securityToolTimeout": "Segundos máximos para cada herramienta de seguridad."
 }

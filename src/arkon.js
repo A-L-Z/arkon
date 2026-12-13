@@ -418,7 +418,10 @@ class Arkon {
         case 'githubBranch': await this.githubBranch(); break;
         case 'githubOpenWeb': this.githubOpenWeb(String(m.full || '')); break;
         case 'securityFix': await this.securityFix(String(m.msgId || '')); break;
-        case 'securityAudit': await this.securityAudit(''); break;
+        case 'securityAudit': await this.securityAudit(String(m.mode || '')); break;
+        case 'securityAi': await this.securityAiAudit(String(m.msgId || '')); break;
+        case 'securityReport': await this.securityReport(String(m.msgId || '')); break;
+        case 'securityInstall': this.securityInstall(String(m.tool || '')); break;
         case 'attackTests': await this.attackTests(); break;
         case 'designFix': await this.designFix(String(m.msgId || '')); break;
         case 'designSetup': await this.designSetup(); break;

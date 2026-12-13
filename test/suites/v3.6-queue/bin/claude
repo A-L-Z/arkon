@@ -4,6 +4,13 @@ if [ "$1" = "mcp" ]; then echo "$@" >> /tmp/t7_claude_mcp; exit 0; fi
 in=$(cat); echo "$@" >> /tmp/t7_claude_args; echo "---" >> /tmp/t7_claude_args; echo "$in" >> /tmp/t7_claude_in; echo "=====" >> /tmp/t7_claude_in
 if [ -f /tmp/t7_claude_expired ]; then echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"result\":\"Failed to authenticate: this login reached its time limit and cannot be renewed. Run claude auth login to sign in again\"}"; exit 1; fi
 if echo "$@" | grep -q "Read,Grep,Glob" && [ -f /tmp/t7_maxturns ]; then echo '{"type":"result","subtype":"error_max_turns","is_error":true,"result":"","usage":{"input_tokens":4000,"output_tokens":50}}'; exit 1; fi
+if echo "$in" | grep -q "Audita la seguridad de estos archivos"; then
+python3 - <<'PY'
+import json
+r={"hallazgos":[{"archivo":"src/rutas/creditos.js","linea":4,"gravedad":"alta","titulo":"Cualquiera puede ver los créditos de otra persona (IDOR)","explicacion":"Cambiando el id en la URL se ven créditos ajenos.","arreglo":"Filtra por req.user.id además del id del crédito."},{"archivo":"/etc/passwd","linea":1,"gravedad":"alta","titulo":"inventado","explicacion":"x","arreglo":"x"}]}
+print(json.dumps({"type":"result","is_error":False,"result":json.dumps(r,ensure_ascii=False),"usage":{"input_tokens":3000,"output_tokens":200}}))
+PY
+exit 0; fi
 if echo "$in" | grep -q "palabra OK"; then echo '{"type":"result","is_error":false,"result":"OK","usage":{"input_tokens":20,"output_tokens":2}}'; exit 0; fi
 if echo "$in" | grep -q "SUBTAREAS:"; then
 python3 - <<'PY'

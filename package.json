@@ -2,7 +2,7 @@
   "name": "duo-ai-local",
   "displayName": "Arkon",
   "description": "%description%",
-  "version": "5.3.0",
+  "version": "5.4.0",
   "publisher": "local-duo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -830,6 +830,36 @@
           "default": "",
           "scope": "application",
           "description": "%config.githubCloneBase%"
+        },
+        "duoAI.securityTools": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%config.securityTools%"
+        },
+        "duoAI.securityAi": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "always"
+          ],
+          "default": "manual",
+          "scope": "application",
+          "description": "%config.securityAi%"
+        },
+        "duoAI.securityAiModel": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "%config.securityAiModel%"
+        },
+        "duoAI.securityToolTimeout": {
+          "type": "number",
+          "default": 300,
+          "minimum": 30,
+          "maximum": 1800,
+          "scope": "application",
+          "description": "%config.securityToolTimeout%"
         }
       }
     },

@@ -986,6 +986,7 @@
       const row = el('div', 'secrow ' + f.sev);
       const top = el('div', 'sectop');
       top.append(el('span', 'secsev', SEV_NAME[f.sev] || f.sev), el('span', 'sectitle', f.title));
+      if (f.source && f.source !== 'Arkon') { const so = el('span', 'secsrc', f.source); if (f.source !== 'IA') so.dataset.raw = '1'; top.append(so); }
       if (f.file && f.file !== '.gitignore' || f.line) {
         const loc = el('button', 'seclink', f.file + (f.line ? ':' + f.line : ''));
         loc.dataset.raw = '1';
@@ -994,6 +995,7 @@
       }
       row.append(top);
       if (f.snippet) { const code = el('code', 'secsnip', f.snippet); code.dataset.raw = '1'; row.append(code); }
+      if (f.detail) row.append(el('div', 'secfix', f.detail));
       row.append(el('div', 'secfix', f.fix));
       list.append(row);
     }
@@ -1008,12 +1010,29 @@
       row.append(el('div', 'secfix', (d.vulns[0].summary ? d.vulns[0].summary + ' — ' : '') + (fixed ? 'Actualiza al menos a ' + fixed + '.' : 'Actualiza a la última versión.')));
       list.append(row);
     }
+    if (m.tools && m.tools.length) {
+      const tr = el('div', 'sectools');
+      for (const tt of m.tools) {
+        const chip = el('span', 'sectool ' + tt.status);
+        const nm = el('span', null, tt.label); nm.dataset.raw = '1';
+        chip.append(nm, el('span', 'muted', tt.status === 'ok' ? '· ' + tt.count : tt.status === 'missing' ? '· no instalada' : tt.status === 'private' ? '· no en modo privado' : '· error'));
+        chip.title = tt.what + (tt.error ? ' — ' + tt.error : '');
+        if (tt.status === 'missing' && snap.state === 'idle') { const ib = button('Instalar', 'linkbtn', () => post('securityInstall', {tool: tt.id}), 'Abre una terminal con el comando para instalar ' + tt.label); chip.append(ib); }
+        tr.append(chip);
+      }
+      body.append(tr);
+    }
+    if (m.aiStatus === 'running') body.append(el('div', 'muted small', 'La IA está leyendo las partes delicadas del proyecto…'));
+    else if (m.aiStatus === 'done') body.append(el('div', 'muted small', 'Auditoría con IA: ' + (m.aiCount || 0) + ' ' + ((m.aiCount || 0) === 1 ? 'hallazgo' : 'hallazgos') + ' en ' + (m.aiFiles || []).length + ' archivos delicados.'));
+    else if (m.aiNote) body.append(el('div', 'muted small', m.aiNote));
     if (list.childNodes.length) body.append(list);
     if ((m.total || 0) > (m.findings || []).length) body.append(el('div', 'muted small', 'Y ' + ((m.total || 0) - (m.findings || []).length) + ' más.'));
     if (m.depsError) body.append(el('div', 'muted small', m.depsError));
     c.append(body);
     const row = el('div', 'actions-row');
     if (total && snap.state === 'idle' && !m.fixing) row.append(button('Que la IA lo corrija', 'btn primary', () => post('securityFix', {msgId: m.id})));
+    if (m.scope === 'project' && snap.state === 'idle' && m.status === 'done' && !m.aiStatus) row.append(button('Auditoría con IA', 'btn', () => post('securityAi', {msgId: m.id}), 'La IA lee las partes delicadas (sesión, permisos, pagos, datos personales) y busca errores de lógica que las reglas no ven'));
+    if (m.scope === 'project' && m.status === 'done' && snap.state === 'idle') row.append(button('Exportar informe', 'btn ghost', () => post('securityReport', {msgId: m.id}), 'Guarda un informe en Markdown para compartir (sin los valores de las claves)'));
     if (m.scope === 'project' && snap.state === 'idle') row.append(button('Pruebas de ataque', 'btn', () => post('attackTests'), 'La IA escribe pruebas que intentan romper la app (XSS, inyección, entrar sin sesión) y corrige lo que encuentre'));
     if (m.scope !== 'project' && snap.state === 'idle') row.append(button('Revisar todo el proyecto', 'btn ghost', () => post('securityAudit')));
     if (row.childNodes.length) { const foot = el('div', 'card-foot'); foot.append(row); c.append(foot); }

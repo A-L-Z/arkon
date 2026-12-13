@@ -1,5 +1,12 @@
 # Historial de cambios
 
+## 5.4.0 — Revisión de seguridad a fondo
+- **Herramientas profesionales:** si tienes instalados **Semgrep** (cientos de reglas por lenguaje y framework), **Gitleaks** (claves en todo el historial de Git) u **OSV-Scanner** (dependencias leyendo los lockfiles), `/seguridad` los usa y junta todo en una sola tarjeta sin repetir hallazgos. Si no los tienes, el botón **Instalar** escribe el comando en una terminal para que lo revises antes de ejecutarlo. Los valores de las claves que encuentre Gitleaks nunca se guardan ni se muestran.
+- **Auditoría con IA** (botón o `/seguridad ia`): Claude lee las partes delicadas del proyecto (sesión, permisos, pagos, datos personales) y busca lo que las reglas no ven: ver datos de otro usuario cambiando un id (IDOR), rutas de administrador sin revisar el rol, montos que vienen del cliente, sesiones que no expiran. Solo se aceptan hallazgos en archivos que se le mostraron, con las claves ocultas.
+- **Exportar informe** (o `/seguridad informe`): un Markdown con el resumen, cada hallazgo, quién lo encontró y cómo arreglarlo, y las dependencias a actualizar. Sin los valores de las claves.
+- `/seguridad` ahora funciona también en proyectos de GitHub abiertos en línea.
+- En modo privado no se corre nada que use internet (Semgrep y OSV); Gitleaks y las reglas de Arkon sí.
+
 ## 5.3.0 — Seguridad, versiones actuales, diseño y proyectos de GitHub
 - **Proyectos de GitHub (`/github`):** inicia sesión (GitHub CLI, el editor o un token) y ve tus repositorios y los de tus organizaciones. **Abrir en línea** los abre en la ventana sin descargarlos: los archivos vienen directo de GitHub y los cambios se suben en un solo commit a la rama actual, a una rama nueva o con Pull Request. **Clonar** descarga el proyecto completo. Si en un proyecto en línea le pides algo a las IAs, Arkon usa una copia temporal y sus cambios pasan a los pendientes.
 - **Escudo de seguridad:** Claude, Codex y la IA local reciben reglas de código seguro según tu proyecto. Después de cada tarea Arkon revisa las líneas que cambiaron (HTML sin escapar, SQL armado con texto, comandos con variables, claves en el código, criptografía débil, CORS abierto…) y ofrece corregirlo. `/seguridad` revisa todo el proyecto y sus dependencias contra la base pública OSV; *Pruebas de ataque* escribe pruebas que intentan romper la app. `/publicar` avisa si hay algo grave.

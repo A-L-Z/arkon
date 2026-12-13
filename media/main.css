@@ -538,3 +538,5 @@ a.btn { text-decoration: none; display: inline-block; }
 .sectool.missing, .sectool.private { opacity: .75; }
 .sectool .linkbtn { font-size: 11.5px; background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .secsrc { font-size: 10.5px; border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; color: var(--muted); }
+.gh-srow { display: flex; gap: 8px; align-items: center; }
+.gh-srow .gh-search { flex: 1; min-width: 0; }

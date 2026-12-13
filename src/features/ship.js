@@ -88,6 +88,10 @@ class ShipFeature {
       await runProcess('git', ['-c', 'user.name=Arkon', '-c', 'user.email=arkon@localhost', 'commit', '-q', '-m', 'Proyecto creado con Arkon'], {cwd: dir, timeout: 20000});
     } catch (e) { this.notice('No se pudo crear el proyecto: ' + String(e.message || e).slice(0, 200)); return; }
     const tpl = templates.LIST.find(x => x.id === pick.id);
+    if (await this.ghToken()) {
+      const up = await vscode.window.showInformationMessage(t('¿Crear también el repositorio en GitHub y subir el proyecto?'), 'Subir a GitHub', 'Solo en mi computadora');
+      if (up === 'Subir a GitHub') await this.githubPublishLocal(dir, name);
+    }
     const go = await vscode.window.showInformationMessage('Proyecto «' + name + '» creado.' + (tpl.run ? ' ¿Instalar dependencias y arrancarlo?' : ''), ...(tpl.run ? ['Instalar y arrancar', 'Solo abrir'] : ['Abrir']));
     if (!go) return;
     if (tpl.run && go === 'Instalar y arrancar') this.context.globalState.update('arkon.runOnOpen', {dir, cmd: process.platform === 'win32' && tpl.runWin ? tpl.runWin : tpl.run});

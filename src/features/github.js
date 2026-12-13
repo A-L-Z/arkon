@@ -1,6 +1,7 @@
 'use strict';
 const {vscode, fs, os, path, cfg, t, runProcess} = require('../shared');
-const {GitHub, validBranch, validFull} = require('../../lib/github');
+const {GitHub, validBranch, validFull, validRepoName} = require('../../lib/github');
+const templates = require('../../lib/templates');
 const {RepoModel, norm} = require('../../lib/ghfs');
 
 const SCHEME = 'arkon-gh';
@@ -424,6 +425,88 @@ class GithubFeature {
     await this.context.globalState.update('arkon.gh.branch.' + on.full, pick.id);
     if (this.onlineCopyDir) { try { fs.rmSync(this.onlineCopyDir, {recursive: true, force: true}); } catch {} this.onlineCopyDir = null; }
     await vscode.commands.executeCommand('workbench.action.reloadWindow');
+  }
+
+  // ---------- crear repositorio ----------
+  /** Pregunta dónde va el repositorio y si es privado. Devuelve {org, priv} o null. */
+  async askRepoPlace(api, user) {
+    let orgs = [];
+    try { orgs = await api.orgs(); } catch {}
+    let org = '';
+    if (orgs.length) {
+      const pick = await vscode.window.showQuickPick([{label: user, description: t('tu cuenta'), id: ''}, ...orgs.map(o => ({label: o, description: t('organización'), id: o}))], {placeHolder: t('¿Dónde se crea el repositorio?')});
+      if (!pick) return null;
+      org = pick.id;
+    }
+    const vis = await vscode.window.showQuickPick([{label: t('Privado'), detail: t('Solo tú y quien invites pueden verlo (recomendado).'), id: 'private'}, {label: t('Público'), detail: t('Cualquiera puede ver el código.'), id: 'public'}], {placeHolder: t('¿Quién puede verlo?')});
+    if (!vis) return null;
+    return {org, priv: vis.id === 'private'};
+  }
+
+  /** Nuevo repositorio en GitHub con una plantilla, abierto en línea para editarlo ahí mismo. */
+  async githubNewRepo() {
+    const token = await this.ghToken();
+    if (!token) { this.notice('Inicia sesión con GitHub primero.'); await this.githubOpen(); return; }
+    const api = this.ghApi(token);
+    const user = (this.ghState && this.ghState.user) || (await api.user()).login;
+    const name = await vscode.window.showInputBox({prompt: t('Nombre del repositorio'), placeHolder: 'mi-proyecto', validateInput: v => validRepoName(v.trim()) ? null : t('Usa letras, números, punto, - o _ (sin espacios)')});
+    if (!name) return;
+    const place = await this.askRepoPlace(api, user);
+    if (!place) return;
+    const tpl = await vscode.window.showQuickPick([{label: t('Vacío'), detail: t('Solo README y .gitignore.'), id: ''}, ...templates.LIST.map(x => ({label: x.label, detail: x.detail, id: x.id}))], {placeHolder: t('Plantilla para empezar')});
+    if (!tpl) return;
+    this.progress = 'Creando ' + (place.org || user) + '/' + name.trim() + ' en GitHub…'; this.push();
+    let repo;
+    try {
+      repo = await api.createRepo({name: name.trim(), org: place.org, private: place.priv, description: tpl.id ? 'Creado con Arkon' : '', autoInit: true});
+      // GitHub tarda un momento en dejar lista la rama principal
+      let model;
+      for (let i = 0; i < 8; i++) {
+        try { model = new RepoModel(api, repo.owner, repo.name, repo.defaultBranch); await model.load(); break; }
+        catch (e) { model = null; if (i === 7) throw e; await new Promise(r => setTimeout(r, Number(cfg().get('githubCreateWaitMs', 900)))); }
+      }
+      const files = templates.allFiles(tpl.id, repo.name);
+      for (const [rel, content] of Object.entries(files)) model.write(rel, content);
+      if (model.changes().length) await model.commit({message: tpl.id ? 'Proyecto creado con Arkon (' + tpl.label + ')' : 'Proyecto creado con Arkon'});
+    } catch (e) {
+      this.progress = ''; this.push();
+      if (e.status === 422) this.notice('Ya existe un repositorio llamado ' + name.trim() + ' en ' + (place.org || user) + '. Elige otro nombre.');
+      else if (repo) this.notice('El repositorio se creó, pero no se pudo subir la plantilla: ' + String(e.message || e).slice(0, 160));
+      else this.notice('No se pudo crear el repositorio: ' + String(e.message || e).slice(0, 200));
+      if (!repo) return;
+    }
+    this.progress = '';
+    if (this.ghState && this.ghState.repos) this.ghState.repos.unshift(repo);
+    this.push();
+    const how = await vscode.window.showInformationMessage(t('Repositorio creado:') + ' ' + repo.full + (repo.private ? ' (' + t('privado') + ')' : ''), 'Abrir en línea', 'Clonar', 'Ahora no');
+    if (how === 'Abrir en línea') await this.githubOpenOnline(repo.full, repo.defaultBranch);
+    else if (how === 'Clonar') await this.githubClone(repo.full);
+  }
+
+  /** /nuevo-proyecto: además de la carpeta local, crea el repositorio y sube el primer commit. */
+  async githubPublishLocal(dir, name) {
+    const token = await this.ghToken();
+    if (!token) return false;
+    const api = this.ghApi(token);
+    let user;
+    try { user = (this.ghState && this.ghState.user) || (await api.user()).login; } catch { return false; }
+    const place = await this.askRepoPlace(api, user);
+    if (!place) return false;
+    this.progress = 'Subiendo ' + name + ' a GitHub…'; this.push();
+    try {
+      const repo = await api.createRepo({name, org: place.org, private: place.priv, autoInit: false});
+      await runProcess('git', ['remote', 'add', 'origin', this.cloneUrl(repo.full)], {cwd: dir, timeout: 20000});
+      const r = await runProcess('git', ['push', '-u', 'origin', 'main'], {cwd: dir, timeout: 180000, env: this.gitAuthEnv(token)});
+      if (r.code !== 0) throw new Error(String(r.stderr || '').replace(/AUTHORIZATION[^\n]*/gi, '').slice(-200));
+      if (this.ghState && this.ghState.repos) this.ghState.repos.unshift(repo);
+      this.progress = ''; this.push();
+      this.add('system', 'Proyecto subido a GitHub: ' + repo.full + (repo.private ? ' (privado)' : '') + '.', {kind: 'route'});
+      return true;
+    } catch (e) {
+      this.progress = ''; this.push();
+      this.notice(e.status === 422 ? 'Ya existe un repositorio llamado ' + name + '. El proyecto quedó solo en tu computadora.' : 'No se pudo subir a GitHub: ' + String(e.message || e).slice(0, 200) + '. El proyecto quedó en tu computadora.');
+      return false;
+    }
   }
 
   // ---------- clonar ----------

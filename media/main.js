@@ -1073,7 +1073,9 @@
     const bar = el('div', 'gh-bar');
     const search = el('input', 'gh-search'); search.type = 'search'; search.placeholder = 'Buscar repositorio…'; search.value = ghFilter;
     search.addEventListener('input', () => { ghFilter = search.value; paintList(); });
-    bar.append(search);
+    const srow = el('div', 'gh-srow');
+    srow.append(search, button('Nuevo repositorio', 'btn primary', () => post('githubNewRepo'), 'Crea un repositorio en GitHub con una plantilla y lo abre en línea'));
+    bar.append(srow);
     const repos = gh.repos || [];
     const owners = [...new Set(repos.filter(r => r.owner !== gh.user).map(r => r.owner))];
     const seg = el('div', 'gh-seg');

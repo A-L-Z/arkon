@@ -412,6 +412,7 @@ class Arkon {
         case 'githubSignOut': await this.githubSignOut(); break;
         case 'githubRefresh': await this.githubRefresh(true); break;
         case 'githubOpenOnline': await this.githubOpenOnline(String(m.full || ''), m.branch ? String(m.branch) : ''); break;
+        case 'githubNewRepo': await this.githubNewRepo(); break;
         case 'githubClone': await this.githubClone(String(m.full || '')); break;
         case 'githubPush': await this.githubPush(); break;
         case 'githubDiscard': await this.githubDiscard(); break;

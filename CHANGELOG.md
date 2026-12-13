@@ -1,5 +1,9 @@
 # Historial de cambios
 
+## 5.5.0 — Crear repositorios desde Arkon
+- **Nuevo repositorio** en Proyectos de GitHub: nombre, tu cuenta o una organización, privado o público y una plantilla (vacío, página web, React, Next.js, Express, FastAPI o Python). Arkon lo crea en GitHub, sube la plantilla en el primer commit y lo abre en línea para editarlo ahí mismo, o lo clona.
+- **`/nuevo-proyecto`** ahora pregunta si también quieres crear el repositorio en GitHub y subir el proyecto; queda conectado (`origin`) sin guardar el token.
+
 ## 5.4.0 — Revisión de seguridad a fondo
 - **Herramientas profesionales:** si tienes instalados **Semgrep** (cientos de reglas por lenguaje y framework), **Gitleaks** (claves en todo el historial de Git) u **OSV-Scanner** (dependencias leyendo los lockfiles), `/seguridad` los usa y junta todo en una sola tarjeta sin repetir hallazgos. Si no los tienes, el botón **Instalar** escribe el comando en una terminal para que lo revises antes de ejecutarlo. Los valores de las claves que encuentre Gitleaks nunca se guardan ni se muestran.
 - **Auditoría con IA** (botón o `/seguridad ia`): Claude lee las partes delicadas del proyecto (sesión, permisos, pagos, datos personales) y busca lo que las reglas no ven: ver datos de otro usuario cambiando un id (IDOR), rutas de administrador sin revisar el rol, montos que vienen del cliente, sesiones que no expiran. Solo se aceptan hallazgos en archivos que se le mostraron, con las claves ocultas.

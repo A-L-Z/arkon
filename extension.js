@@ -21,6 +21,8 @@ function activate(context) {
   // En el editor Arkon: con un proyecto abierto se muestran sus archivos (a la derecha) y el chat (a la izquierda).
   if (isArkonEditor()) setTimeout(async () => {
     const run = c => Promise.resolve(vscode.commands.executeCommand(c)).catch(() => {});
+    // Sin proyecto abierto: la pantalla de inicio de Arkon (saludo y tus proyectos)
+    if (!(vscode.workspace.workspaceFolders || []).length && vscode.workspace.getConfiguration('duoAI').get('homeOnStartup', true) !== false) { await provider.homeOnStartup(); return; }
     if ((vscode.workspace.workspaceFolders || []).length) await run('workbench.view.explorer');
     await run('workbench.view.extension.arkon');
   }, 800);
@@ -60,6 +62,7 @@ function activate(context) {
   cmd('arkon.timeline', () => provider.timeline());
   cmd('arkon.conversations', () => provider.convPick());
   cmd('arkon.welcome', () => provider.welcomeStart());
+  cmd('arkon.home', () => provider.openHome(false));
   cmd('arkon.githubProjects', () => provider.githubOpen());
   cmd('arkon.githubPush', () => provider.githubPush());
   cmd('arkon.security', () => provider.securityAudit(''));

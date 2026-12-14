@@ -140,5 +140,7 @@
   "config.securityTools": "In /seguridad, use Semgrep, Gitleaks and OSV-Scanner if installed.",
   "config.securityAi": "AI audit in /seguridad: with the button (manual) or always.",
   "config.securityAiModel": "Claude model for the AI audit (empty = the usual one). E.g. opus for a deeper review.",
-  "config.securityToolTimeout": "Maximum seconds for each security tool."
+  "config.securityToolTimeout": "Maximum seconds for each security tool.",
+  "cmd.home": "Home",
+  "config.homeOnStartup": "In the Arkon editor, when opening without a project, show the home screen with the greeting and your projects."
 }

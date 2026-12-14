@@ -1,5 +1,10 @@
 # Historial de cambios
 
+## 5.7.0 — Inicio de Arkon
+- **Pantalla de inicio:** al abrir el editor Arkon sin proyecto aparece "Buenos días / Buenas tardes / Buenas noches, tu nombre" con tu usuario de GitHub y la pregunta "¿En qué proyecto vamos a trabajar hoy?". Muestra tus proyectos en la computadora (recientes y las carpetas con git en ~/Proyectos y similares) y tus repositorios de GitHub, con buscador, filtros por organización y acciones rápidas (abrir carpeta, nuevo proyecto, nuevo repositorio).
+- Un clic abre el proyecto con el chat, el código y los archivos. Si un repositorio ya está clonado, se abre tu copia; si no, se abre en línea o se clona.
+- Reemplaza la bienvenida genérica de VSCodium. En VS Code se abre con el comando "Arkon: Inicio" o desde el selector de proyecto.
+
 ## 5.6.0 — IA local en un clic
 - **Preparar IA local hace todo:** si Ollama no está instalado, abre la terminal con el comando y sigue solo cuando termina; si está instalado pero cerrado, lo abre; luego descarga el modelo ideal para tu equipo (programar + autocompletar), lo deja configurado, lo prueba y te dice qué tan rápido responde. Antes solo instalaba Ollama y no descargaba el modelo.
 - Corregido: Arkon recordaba que Ollama estaba cerrado aunque ya estuviera abierto.

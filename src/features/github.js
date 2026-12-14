@@ -59,7 +59,7 @@ class GithubFeature {
       if (method === 'token') await this.context.secrets.store('arkon.github.token', token);
       await this.context.globalState.update('arkon.gh.method', method);
       this._ghToken = token;
-      this.ghState = {user: user.login, repos: null, loading: false, error: ''};
+      this.ghState = {user: user.login, name: user.name || '', repos: null, loading: false, error: ''};
       this.push();
       await this.githubRefresh();
     } catch (e) { this.notice('GitHub no aceptó la sesión: ' + String(e.message || e).slice(0, 200)); }
@@ -69,6 +69,7 @@ class GithubFeature {
     await this.context.secrets.delete('arkon.github.token');
     await this.context.globalState.update('arkon.gh.method', '');
     this._ghToken = null; this.ghState = null; this.ghModels = new Map();
+    this.homePush && this.homePush();
     this.notice('Sesión de GitHub cerrada en Arkon.' + (this.ghMethod === 'gh' ? ' (GitHub CLI sigue con su propia sesión.)' : ''));
     this.push();
   }
@@ -93,9 +94,10 @@ class GithubFeature {
     this.push();
     try {
       const api = this.ghApi();
-      const user = this.ghState.user || (await api.user()).login;
+      let user = this.ghState.user, name = this.ghState.name;
+      if (!user || name === undefined) { const me = await api.user(); user = me.login; name = me.name || ''; }
       const repos = await api.repos();
-      this.ghState = {user, repos, loading: false, error: '', at: Date.now()};
+      this.ghState = {user, name, repos, loading: false, error: '', at: Date.now()};
     } catch (e) {
       if (e.status === 401) { this._ghToken = null; }
       this.ghState = {...(this.ghState || {}), loading: false, error: String(e.message || e).slice(0, 200)};

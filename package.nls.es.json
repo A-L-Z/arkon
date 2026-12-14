@@ -140,5 +140,7 @@
   "config.securityTools": "En /seguridad, usar Semgrep, Gitleaks y OSV-Scanner si están instalados.",
   "config.securityAi": "Auditoría con IA en /seguridad: con el botón (manual) o siempre.",
   "config.securityAiModel": "Modelo de Claude para la auditoría con IA (vacío = el de siempre). Ej.: opus para revisar más a fondo.",
-  "config.securityToolTimeout": "Segundos máximos para cada herramienta de seguridad."
+  "config.securityToolTimeout": "Segundos máximos para cada herramienta de seguridad.",
+  "cmd.home": "Inicio",
+  "config.homeOnStartup": "En el editor Arkon, al abrir sin proyecto, mostrar el inicio con el saludo y tus proyectos."
 }

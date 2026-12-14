@@ -48,6 +48,8 @@ Al abrir Arkon por primera vez, un asistente revisa todo lo anterior y te ayuda 
 
 **IAs locales y modo privado.** Arkon detecta Ollama y LM Studio, descarga modelos con un botón y puede planear y responder con ellos. En modo privado todo se hace en tu computadora. También admite tus propias claves de OpenRouter, Gemini y DeepSeek, guardadas cifradas.
 
+**Inicio.** Al abrir el editor Arkon te saluda por tu nombre y te pregunta en qué proyecto vas a trabajar, con tus proyectos locales y de GitHub a un clic.
+
 **Proyectos de GitHub.** Con `/github` inicias sesión y ves tus repositorios y los de tus organizaciones. Crea repositorios nuevos con plantilla, ábrelos en línea sin descargar nada (subes los cambios con un commit, a una rama nueva o con Pull Request) o clónalos.
 
 **Escudo de seguridad, versiones actuales y diseño.** Las IAs reciben reglas de código seguro, las versiones exactas de tus librerías y la dirección de diseño del proyecto. Arkon revisa la seguridad de cada cambio, `/seguridad` revisa todo el proyecto, su historial y sus dependencias (con Semgrep, Gitleaks y OSV-Scanner si los tienes), puede hacer una auditoría con IA de permisos, pagos y datos personales, y exporta un informe; y los Ojos califican el diseño para que no se note hecho con IA.

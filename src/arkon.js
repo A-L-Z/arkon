@@ -100,6 +100,7 @@ class Arkon {
   syncProject() {
     if (this.onlineCopyDir && !this.busy) this.onlineSyncSoon();
     const next = this.root || '';
+    if (next && next !== this.project && !this.onlineCopyDir && this.rememberProject) this.rememberProject(next);
     if (next === this.project || this.busy) { this.push(); return; }
     this.switchProject();
   }
@@ -570,7 +571,7 @@ class Arkon {
 
 }
 
-const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models', 'parallel', 'search', 'map', 'ship', 'local', 'shield', 'github'];
+const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models', 'parallel', 'search', 'map', 'ship', 'local', 'shield', 'github', 'home'];
 for (const name of FEATURES) {
   const Feature = require('./features/' + name);
   for (const [key, d] of Object.entries(Object.getOwnPropertyDescriptors(Feature.prototype))) {

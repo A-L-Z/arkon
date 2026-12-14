@@ -1,0 +1,152 @@
+// Inicio de Arkon: saludo, proyectos locales y de GitHub, acciones rápidas.
+(function () {
+  const vscode = acquireVsCodeApi();
+  const app = document.getElementById('app');
+  let data = null, query = '', filter = 'all';
+
+  const T = {
+    es: {ask: '¿En qué proyecto vamos a trabajar hoy?', search: 'Buscar proyecto…', local: 'En tu computadora', gh: 'En GitHub', open: 'Abrir', online: 'Abrir en línea', clone: 'Clonar',
+      openFolder: 'Abrir carpeta', newProject: 'Nuevo proyecto', newRepo: 'Nuevo repositorio', all: 'Todos', mine: 'Míos', priv: 'Privado', ro: 'Solo lectura', archived: 'Archivado',
+      onDisk: 'En tu computadora', none: 'Todavía no hay proyectos aquí.', noMatch: 'Nada coincide con la búsqueda.', connect: 'Conecta GitHub para ver aquí todos tus repositorios y los de tus organizaciones.',
+      withGh: 'Con GitHub CLI', withPat: 'Con un token', loading: 'Cargando tus repositorios…', today: 'hoy', yesterday: 'ayer', days: d => 'hace ' + d + ' días', months: m => 'hace ' + m + (m === 1 ? ' mes' : ' meses'), years: y => 'hace ' + y + (y === 1 ? ' año' : ' años'),
+      hint: 'Escribe para buscar · Enter abre el primero', more: n => 'y ' + n + ' más: usa la búsqueda'},
+    en: {ask: 'Which project are we working on today?', search: 'Search projects…', local: 'On your computer', gh: 'On GitHub', open: 'Open', online: 'Open online', clone: 'Clone',
+      openFolder: 'Open folder', newProject: 'New project', newRepo: 'New repository', all: 'All', mine: 'Mine', priv: 'Private', ro: 'Read-only', archived: 'Archived',
+      onDisk: 'On your computer', none: 'No projects here yet.', noMatch: 'Nothing matches the search.', connect: 'Connect GitHub to see all your repositories and your organizations\' here.',
+      withGh: 'With GitHub CLI', withPat: 'With a token', loading: 'Loading your repositories…', today: 'today', yesterday: 'yesterday', days: d => d + ' days ago', months: m => m + (m === 1 ? ' month ago' : ' months ago'), years: y => y + (y === 1 ? ' year ago' : ' years ago'),
+      hint: 'Type to search · Enter opens the first one', more: n => n + ' more: use search'}
+  };
+  const L = () => T[(data && data.lang) || 'es'];
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = text;
+    return e;
+  }
+  function btn(text, cls, fn, title) { const b = el('button', cls, text); b.type = 'button'; if (title) b.title = title; b.addEventListener('click', fn); return b; }
+  function ago(ms) {
+    if (!ms) return '';
+    const d = Math.floor((Date.now() - ms) / 86400000);
+    if (d < 1) return L().today; if (d === 1) return L().yesterday; if (d < 30) return L().days(d);
+    const m = Math.floor(d / 30); if (m < 12) return L().months(m);
+    return L().years(Math.floor(m / 12));
+  }
+
+  function matches(text) { const q = query.trim().toLowerCase(); return !q || text.toLowerCase().includes(q); }
+
+  function render() {
+    if (!data) return;
+    const l = L();
+    const focused = document.activeElement && document.activeElement.id === 'q';
+    app.replaceChildren();
+    const head = el('header', 'head');
+    const hi = el('h1', 'hello');
+    hi.append(document.createTextNode(data.greeting + (data.name ? ', ' : '')));
+    if (data.name) hi.append(el('span', 'name', data.name));
+    head.append(hi);
+    if (data.user) head.append(el('div', 'user', '@' + data.user));
+    head.append(el('p', 'ask', l.ask));
+    app.append(head);
+
+    const bar = el('div', 'bar');
+    const q = el('input', 'search'); q.id = 'q'; q.type = 'search'; q.placeholder = l.search; q.value = query; q.autocomplete = 'off';
+    q.addEventListener('input', () => { query = q.value; renderLists(); });
+    q.addEventListener('keydown', e => { if (e.key === 'Enter') { const first = app.querySelector('.row .primary'); if (first) first.click(); } });
+    bar.append(q);
+    const acts = el('div', 'acts');
+    acts.append(btn(l.openFolder, 'act', () => vscode.postMessage({type: 'openFolder'})), btn(l.newProject, 'act', () => vscode.postMessage({type: 'newProject'})));
+    if (data.signedIn) acts.append(btn(l.newRepo, 'act', () => vscode.postMessage({type: 'newRepo'})));
+    bar.append(acts);
+    app.append(bar);
+
+    const lists = el('div', 'lists'); lists.id = 'lists';
+    app.append(lists);
+    app.append(el('footer', 'foot', 'Arkon ' + (data.version || '') + ' · ' + l.hint));
+    renderLists();
+    if (focused || !query) setTimeout(() => q.focus(), 0);
+  }
+
+  function section(title, count) {
+    const s = el('section', 'sec');
+    const h = el('h2', null, title);
+    if (count) h.append(el('span', 'count', String(count)));
+    s.append(h);
+    return s;
+  }
+
+  function renderLists() {
+    const l = L();
+    const box = document.getElementById('lists');
+    if (!box) return;
+    box.replaceChildren();
+    // Locales
+    const local = data.local.filter(p => matches(p.name + ' ' + p.path + ' ' + (p.github || '')));
+    const s1 = section(l.local, local.length);
+    if (!local.length) s1.append(el('div', 'empty', data.local.length ? l.noMatch : l.none));
+    for (const p of local.slice(0, 30)) {
+      const r = el('div', 'row');
+      const info = el('div', 'info');
+      const name = el('div', 'rname', p.name);
+      info.append(name, el('div', 'meta', [p.home, p.github ? 'github.com/' + p.github : '', ago(p.at)].filter(Boolean).join(' · ')));
+      const go = btn(l.open, 'primary', () => vscode.postMessage({type: 'openLocal', path: p.path}));
+      r.append(info, go);
+      r.addEventListener('dblclick', () => go.click());
+      s1.append(r);
+    }
+    if (local.length > 30) s1.append(el('div', 'empty', l.more(local.length - 30)));
+    box.append(s1);
+    // GitHub
+    const s2 = section(l.gh, data.repos.length);
+    if (!data.signedIn) {
+      const c = el('div', 'connect');
+      c.append(el('p', null, l.connect));
+      const b = el('div', 'acts');
+      b.append(btn(l.withGh, 'act strong', () => vscode.postMessage({type: 'signIn', method: 'gh'})), btn(l.withPat, 'act', () => vscode.postMessage({type: 'signIn', method: 'token'})));
+      c.append(b);
+      s2.append(c);
+    } else {
+      if (data.error) s2.append(el('div', 'empty', data.error));
+      const owners = [...new Set(data.repos.filter(r => r.owner !== data.user).map(r => r.owner))];
+      if (owners.length) {
+        const seg = el('div', 'seg');
+        for (const [id, label] of [['all', l.all], ['mine', l.mine], ...owners.slice(0, 6).map(o => ['o:' + o, o])]) seg.append(btn(label, 'chip' + (filter === id ? ' on' : ''), () => { filter = id; renderLists(); }));
+        s2.append(seg);
+      }
+      const repos = data.repos.filter(r => (filter === 'all' || (filter === 'mine' ? r.owner === data.user : r.owner === filter.slice(2))) && matches(r.full + ' ' + (r.description || '')));
+      if (data.loading && !data.repos.length) s2.append(el('div', 'empty', l.loading));
+      else if (!repos.length) s2.append(el('div', 'empty', data.repos.length ? l.noMatch : l.none));
+      for (const r of repos.slice(0, 40)) {
+        const row = el('div', 'row');
+        const info = el('div', 'info');
+        const name = el('div', 'rname');
+        name.append(el('span', 'owner', r.owner + ' / '), document.createTextNode(r.name));
+        const tags = [];
+        if (r.private) tags.push(l.priv);
+        if (!r.canPush) tags.push(l.ro);
+        if (r.archived) tags.push(l.archived);
+        if (r.local) tags.push(l.onDisk);
+        const tg = el('span', 'tags');
+        for (const x of tags) tg.append(el('span', 'tag', x));
+        name.append(tg);
+        info.append(name);
+        if (r.description) info.append(el('div', 'desc', r.description));
+        info.append(el('div', 'meta', [r.language, ago(Date.parse(r.pushedAt))].filter(Boolean).join(' · ')));
+        const actions = el('div', 'ra');
+        if (r.local) actions.append(btn(l.open, 'primary', () => vscode.postMessage({type: 'openLocal', path: r.local}), r.local));
+        else actions.append(btn(l.online, 'primary', () => vscode.postMessage({type: 'openRepo', full: r.full, mode: 'online'})), btn(l.clone, 'ghost', () => vscode.postMessage({type: 'openRepo', full: r.full, mode: 'clone'})));
+        row.append(info, actions);
+        s2.append(row);
+      }
+      if (repos.length > 40) s2.append(el('div', 'empty', l.more(repos.length - 40)));
+    }
+    box.append(s2);
+  }
+
+  window.addEventListener('message', e => { if (e.data && e.data.type === 'home') { data = e.data; render(); } });
+  document.addEventListener('keydown', e => {
+    const q = document.getElementById('q');
+    if (q && document.activeElement !== q && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) q.focus();
+  });
+  vscode.postMessage({type: 'ready'});
+})();

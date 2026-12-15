@@ -87,11 +87,13 @@ class FlowFeature {
     // Preguntas: se responden en el chat, sin crear ni modificar archivos
     if (this.isQuestion(text)) { await this.answer(job); return; }
     // IA local pequeña: sin plan aparte; el agente de Arkon divide la tarea en pasos cortos y la hace
-    if (this.useLocalAgent()) {
-      const label = 'IA local (' + cfg().get('localModel', '') + ') → Arkon divide la tarea en pasos y revisa cada cambio' + (mctx.labels.length ? ' · contexto: ' + mctx.labels.join(', ') : '');
+    // También sin modo privado: sin internet, o tareas sencillas si así lo elegiste
+    const localWhy = this.useLocalAgent() ? '' : await this.localRouteReason(text, mentions, images);
+    if (this.useLocalAgent() || localWhy) {
+      const label = (localWhy === 'sin internet' ? 'Sin internet → ' : localWhy === 'tarea sencilla' ? 'Tarea sencilla → ' : '') + 'IA local (' + cfg().get('localModel', '') + ') → Arkon divide la tarea en pasos y revisa cada cambio' + (mctx.labels.length ? ' · contexto: ' + mctx.labels.join(', ') : '');
       this.route = {size: 'small', label};
       this.add('system', label, {kind: 'route'});
-      await this.runCodex({...job, plan: null, skills: [], agent: 'codex'});
+      await this.runCodex({...job, plan: null, skills: [], agent: 'codex', local: true});
       return;
     }
     let flow = this.flowMode;

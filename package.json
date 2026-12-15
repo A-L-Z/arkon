@@ -2,7 +2,7 @@
   "name": "duo-ai-local",
   "displayName": "Arkon",
   "description": "%description%",
-  "version": "5.7.0",
+  "version": "5.8.0",
   "publisher": "local-duo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -871,6 +871,36 @@
           "default": true,
           "scope": "application",
           "description": "%config.homeOnStartup%"
+        },
+        "duoAI.localUse": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "small",
+            "off"
+          ],
+          "default": "auto",
+          "scope": "application",
+          "description": "%config.localUse%",
+          "enumDescriptions": [
+            "%config.localUse.auto%",
+            "%config.localUse.small%",
+            "%config.localUse.off%"
+          ]
+        },
+        "duoAI.localVisionModel": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "%config.localVisionModel%"
+        },
+        "duoAI.localVisualRetries": {
+          "type": "number",
+          "default": 1,
+          "minimum": 0,
+          "maximum": 2,
+          "scope": "application",
+          "description": "%config.localVisualRetries%"
         }
       }
     },

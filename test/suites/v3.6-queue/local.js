@@ -3,12 +3,14 @@ const Module=require('module');const path=require('path');const fs=require('fs')
 process.env.NODE_PATH=path.join(__dirname,'mock/node_modules');Module._initPaths();
 const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1};
 const R=f=>{try{return fs.readFileSync(f,'utf8')}catch{return ''}};
-const seen=[];let editTry=0;let verifyFixed=false;
+const seen=[];let editTry=0;let verifyFixed=false;let visionSeen=false;const localHits=[];
 const srv=http.createServer((req,res)=>{let b='';req.on('data',d=>b+=d);req.on('end',()=>{
   seen.push({url:req.url,body:b});
   if(req.url==='/api/tags'){res.end(JSON.stringify({models:[{name:'qwen2.5-coder:3b',size:1.9e9}]}));return}
   if(req.url==='/api/chat'){const j=JSON.parse(b);const u=j.messages[j.messages.length-1].content;let text;
-    if(j.format){text=/CORREGIR ESTE ERROR/.test(u)?JSON.stringify({pasos:[{archivo:'src/app.js',accion:'modificar',que:'definir C'}]}):/constante C/.test(u)?JSON.stringify({pasos:[{archivo:'src/app.js',accion:'modificar',que:'comentario total'}]}):JSON.stringify({pasos:[{archivo:'src/app.js',accion:'modificar',que:'cambiar B a 20'}]});}
+    if(j.messages.some(m=>m.images&&m.images.length)){visionSeen=true;res.end(JSON.stringify({message:{content:'- El botón Pagar se sale de la pantalla en móvil'},eval_count:10,eval_duration:1e9}));return}
+    if(/TAREA SIN INTERNET|SIMULA LIMITE|TAREA SENCILLA/.test(u)&&!j.format){localHits.push(u.match(/TAREA SIN INTERNET|SIMULA LIMITE|TAREA SENCILLA/)[0]);text='<<<<<<< BUSCAR\n// fin\n=======\n// '+localHits.length+'\n// fin\n>>>>>>> REEMPLAZAR';}
+    else if(j.format){text=/CORREGIR ESTE ERROR/.test(u)?JSON.stringify({pasos:[{archivo:'src/app.js',accion:'modificar',que:'definir C'}]}):/constante C/.test(u)?JSON.stringify({pasos:[{archivo:'src/app.js',accion:'modificar',que:'comentario total'}]}):JSON.stringify({pasos:[{archivo:'src/app.js',accion:'modificar',que:'cambiar B a 20'}]});}
     else if(/comentario total/.test(u)){text='<<<<<<< BUSCAR\n// fin\n=======\n// total usa C\n// fin\n>>>>>>> REEMPLAZAR';}
     else if(/definir C/.test(u)){verifyFixed=true;text='<<<<<<< BUSCAR\n// fin\n=======\nconst C = 3;\n// fin\n>>>>>>> REEMPLAZAR';}
     else{editTry++;text=editTry===1?'<<<<<<< BUSCAR\nconst B = 99;\n=======\nconst B = 20;\n>>>>>>> REEMPLAZAR':'<<<<<<< BUSCAR\nconst B = 10;\n=======\nconst B = 20;\n>>>>>>> REEMPLAZAR';}
@@ -77,6 +79,31 @@ srv.listen(0,'127.0.0.1',async()=>{
   ok(q && JSON.parse(q.body).keep_alive==='3m' && !JSON.parse(q.body).format,'las preguntas también usan el modo ligero');
   await p.handle({type:'setPrivate',value:false});
   ok(!snap().privateMode,'modo privado desactivado');
+  for (const id of msgs().filter(m=>m.role==='changes'&&m.status==='pending').map(m=>m.id)) await p.handle({type:'acceptAll',msgId:id});
+  // Sin modo privado: sin internet entra la IA local sola
+  vscode._conf.localForceOffline=true;p._online=null;fs.writeFileSync('/tmp/t7_codex_args','');
+  await p.handle({type:'task',text:'TAREA SIN INTERNET: agrega un comentario en @src/app.js'});
+  ok(msgs().some(m=>m.kind==='route'&&/^Sin internet → IA local/.test(m.text))&&localHits.includes('TAREA SIN INTERNET'),'sin internet, la IA local hace la tarea (sin activar el modo privado)');
+  ok(R('/tmp/t7_codex_args').trim()==='','y no se intenta Codex');
+  vscode._conf.localForceOffline=false;p._online=null;
+  for (const id of msgs().filter(m=>m.role==='changes'&&m.status==='pending').map(m=>m.id)) await p.handle({type:'acceptAll',msgId:id});
+  // Con internet y modo Automático: lo hace Codex, pero si Codex no está disponible, sigue la IA local
+  await p.handle({type:'task',text:'SIMULA LIMITE: agrega un comentario en src/app.js'});
+  ok(/SIMULA LIMITE/.test(R('/tmp/t7_codex_in')),'con internet primero trabaja Codex');
+  ok(msgs().some(m=>/Codex no está disponible ahora → la IA local/.test(m.text||''))&&localHits.includes('SIMULA LIMITE'),'si Codex llegó a su límite, la IA local termina la tarea');
+  for (const id of msgs().filter(m=>m.role==='changes'&&m.status==='pending').map(m=>m.id)) await p.handle({type:'acceptAll',msgId:id});
+  // También tareas sencillas, si así lo eliges
+  await p.handle({type:'setLocalUse',value:'small'});
+  await p.handle({type:'task',text:'TAREA SENCILLA renombra la etiqueta del encabezado en @src/app.js'});
+  ok(msgs().some(m=>m.kind==='route'&&/^Tarea sencilla → IA local/.test(m.text)),'con «También tareas sencillas», las tareas pequeñas van a la IA local');
+  await p.handle({type:'setLocalUse',value:'auto'});
+  // Ojos para la IA local: el modelo de visión describe la captura y Arkon le pasa el texto
+  vscode._conf.localVisionModel='moondream';
+  fs.writeFileSync('/tmp/t7-shot.png','x');
+  const rep=await p.localEyesReport({url:'http://localhost:5173',issues:[{view:'movil',kind:'Desborde',text:'La página es más ancha que la pantalla (420 px)'}],design:{issues:[{sev:'alta',title:'Poco contraste',fix:'Sube el contraste'}]},shots:[{view:'escritorio',path:'/tmp/t7-shot.png'}]});
+  ok(visionSeen&&/Desborde/.test(rep)&&/Poco contraste/.test(rep)&&/El botón Pagar se sale/.test(rep),'los Ojos le pasan a la IA local lo que se ve mal, en texto (y lo que describe el modelo de visión)');
+  ok(await p.localEyesReport({issues:[],design:{issues:[]},shots:[]})==='','si todo se ve bien, no hay nada que corregir');
+  vscode._conf.localVisionModel='';
  }catch(e){console.log('FAIL excepción '+e.stack);process.exitCode=1}
  srv.close();process.exit();
 });

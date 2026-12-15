@@ -34,7 +34,7 @@ srv.listen(0,'127.0.0.1',async()=>{
   ok(vscode._conf.localModel===rec.agent&&vscode._conf.autocompleteModel===rec.complete&&vscode._conf.localProvider==='ollama','deja todo configurado');
   ok(chats.length===1&&chats[0].model===rec.agent&&chats[0].keep_alive,'prueba que el modelo responda (y lo deja cargado)');
   ok(msgs().some(m=>/IA local lista/.test(m.text||'')&&/12 palabras por segundo/.test(m.text)),'avisa que está lista y qué tan rápido responde');
-  ok(snap().privateMode===true,'y ofrece activar el modo privado');
+  ok(snap().privateMode!==true&&msgs().some(m=>/la IA local entra sola cuando no hay internet/.test(m.text||'')),'no activa el modo privado: queda en Automático (la IA local entra sin internet)');
   ok(!snap().models||!snap().models.machine||!snap().models.machine.setup,'el panel ya no muestra el progreso al terminar');
   // 2) Instalado pero cerrado: lo abre sin pedir nada más
   fs.unlinkSync('/tmp/t7_ollama_running');models.length=0;pulls.length=0;terms.length=0;

@@ -142,5 +142,11 @@
   "config.securityAiModel": "Claude model for the AI audit (empty = the usual one). E.g. opus for a deeper review.",
   "config.securityToolTimeout": "Maximum seconds for each security tool.",
   "cmd.home": "Home",
-  "config.homeOnStartup": "In the Arkon editor, when opening without a project, show the home screen with the greeting and your projects."
+  "config.homeOnStartup": "In the Arkon editor, when opening without a project, show the home screen with the greeting and your projects.",
+  "config.localUse": "When the local AI works outside private mode.",
+  "config.localUse.auto": "Only offline or when Claude/Codex are unavailable",
+  "config.localUse.small": "Also for simple tasks (saves tokens)",
+  "config.localUse.off": "Never (except in private mode)",
+  "config.localVisionModel": "Local vision model (e.g. moondream) that describes screenshots for the local AI. Empty = no vision.",
+  "config.localVisualRetries": "Visual fix rounds for the local AI using what the Eyes detect."
 }

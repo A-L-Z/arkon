@@ -1404,9 +1404,31 @@
         } else {
           const bt = el('div', 'rowbtns');
           bt.append(button('Preparar IA local', 'btn primary', () => post('localSetup'), 'Instala Ollama si falta, descarga el modelo ideal para tu equipo y lo deja listo'));
+          if (mc.ready && snap.state === 'idle') bt.append(button('Probar qué tan lista es', 'btn', () => post('localBench'), 'Le da 6 tareas pequeñas en una carpeta temporal y cuenta cuántas resuelve'));
           box.append(bt);
+          if (mc.bench) box.append(el('div', 'muted small', 'Última prueba: ' + mc.bench.passed + ' de ' + mc.bench.total + ' tareas (' + mc.bench.mins + ' min).'));
         }
         ms.append(box);
+        // Cuándo trabaja la IA local
+        const ruse = el('div', 'prow'); const tuse = el('div', 'ptext');
+        tuse.append(el('div', 'ptitle', 'Cuándo trabaja la IA local'), el('div', 'muted', mc.localUse === 'small' ? 'Sin internet, si Claude o Codex no están disponibles, y en tareas sencillas (ahorra tokens).' : mc.localUse === 'off' ? 'Nunca, salvo en modo privado.' : 'Solo sin internet o si Claude o Codex no están disponibles. El resto lo hacen ellos.'));
+        const lu = el('label', 'picker boxed'); const su2 = el('select');
+        [['auto', 'Solo sin internet'], ['small', 'También tareas sencillas'], ['off', 'Nunca']].forEach(([v, l]) => { const o = el('option', null, l); o.value = v; su2.append(o); });
+        su2.value = mc.localUse || 'auto';
+        su2.addEventListener('change', () => post('setLocalUse', {value: su2.value}));
+        lu.append(su2, icon('chevron')); ruse.append(tuse, lu); ms.append(ruse);
+        // Ojos para la IA local: modelo de visión opcional
+        const visionModels = ((md.local && md.local.ollama && md.local.ollama.models) || []).map(x => x.name).filter(n => /moondream|llava|qwen2\.5vl|qwen2\.5-vl|gemma3|minicpm-v|llama3\.2-vision/i.test(n));
+        const rv = el('div', 'prow'); const tv = el('div', 'ptext');
+        tv.append(el('div', 'ptitle', 'Ojos para la IA local'), el('div', 'muted', visionModels.length ? 'Un modelo de visión describe la captura de la página para que la IA local sepa qué se ve mal.' : 'Descarga moondream (1.7 GB) en Modelos para que la IA local también "vea" las páginas. Sin él, Arkon le describe en texto los errores que detectan los Ojos.'));
+        if (visionModels.length) {
+          const lv = el('label', 'picker boxed'); const sv = el('select');
+          [['', 'Sin visión']].concat(visionModels.map(v => [v, v])).forEach(([v, l]) => { const o = el('option', null, l); o.value = v; sv.append(o); });
+          sv.value = mc.vision || '';
+          sv.addEventListener('change', () => post('setLocalVision', {value: sv.value}));
+          lv.append(sv, icon('chevron')); rv.append(tv, lv);
+        } else rv.append(tv);
+        ms.append(rv);
         const rlg = el('div', 'prow'); const tlg = el('div', 'ptext');
         tlg.append(el('div', 'ptitle', 'Modo ligero'), el('div', 'muted', 'Deja núcleos libres, usa menos memoria y descarga el modelo a los pocos minutos sin uso. El autocompletado espera mientras la IA local trabaja.'));
         rlg.append(tlg, toggle(mc.light, () => post('setLocalLight', {value: !mc.light}), 'Modo ligero'));

@@ -429,6 +429,9 @@ class Arkon {
         case 'designFix': await this.designFix(String(m.msgId || '')); break;
         case 'designSetup': await this.designSetup(); break;
         case 'setLocalLight': await this.setLocalLight(!!m.value); break;
+        case 'localBench': await this.localBench(); break;
+        case 'setLocalVision': await cfg().update('localVisionModel', String(m.value || ''), vscode.ConfigurationTarget.Global); this.push(); break;
+        case 'setLocalUse': await this.setLocalUse(String(m.value || '')); break;
         case 'setLocalAgent': await this.setLocalAgentMode(String(m.value || '')); break;
         case 'modelPullCancel': this.modelPullCancel(); break;
         case 'modelsRefresh': await this.modelsRefresh(); break;

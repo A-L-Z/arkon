@@ -1,6 +1,7 @@
 'use strict';
 const {vscode, fs, path, cfg} = require('../shared');
 const designLib = require('../../lib/design');
+const llm = require('../../lib/llm');
 const eyesLib = require('../../lib/eyes');
 const runcheck = require('../../lib/runcheck');
 
@@ -34,6 +35,29 @@ class EyesFeature {
     let design = null;
     if (r.design && r.design.escritorio) { try { design = designLib.score(r.design.escritorio, r.design.movil); } catch {} }
     return {label, url: target.url, kind: target.kind, shots, issues: r.issues, simple: !!r.simple, design};
+  }
+
+  /**
+   * Lo que ven los Ojos, en texto para una IA sin visión: errores de consola, cosas que se salen de la
+   * pantalla, contraste, botones pequeños… y, si hay un modelo de visión local (moondream, qwen2.5vl…),
+   * su descripción de la captura. Devuelve '' si todo se ve bien.
+   */
+  async localEyesReport(shot) {
+    const lines = [];
+    for (const i of (shot.issues || []).slice(0, 10)) lines.push('- ' + (i.view ? '[' + i.view + '] ' : '') + (i.kind ? i.kind + ': ' : '') + String(i.text || '').slice(0, 300));
+    if (shot.design) for (const i of shot.design.issues.filter(x => x.sev !== 'baja').slice(0, 6)) lines.push('- Diseño: ' + i.title + ' → ' + i.fix);
+    const vision = cfg().get('localVisionModel', '');
+    if (vision && this.localProvider === 'ollama' && shot.shots && shot.shots.length) {
+      try {
+        const desk = shot.shots.find(x => x.view === 'escritorio') || shot.shots[0];
+        const img = fs.readFileSync(desk.path).toString('base64');
+        const r = await llm.chatLocal({provider: 'ollama', model: vision, messages: [{role: 'user', content: 'Esta es una captura de una página web. Enumera en español, en máximo 5 viñetas cortas, solo problemas visuales concretos: texto cortado o encimado, elementos desalineados, partes vacías o rotas, imágenes que no cargan. Si se ve bien, responde solo OK.', images: [img]}],
+          maxTokens: 200, ollama: this.localOllama(), cfg: this.llmCfg(), timeoutMs: 180000});
+        const txt = String(r.text || '').trim();
+        if (txt && !/^ok\.?$/i.test(txt)) lines.push('Lo que se ve en la captura (modelo de visión ' + vision + '):\n' + txt.slice(0, 800));
+      } catch {}
+    }
+    return lines.length ? 'REVISIÓN VISUAL DE ' + (shot.url || 'la página') + ' (corrige estos problemas sin cambiar lo que ya funciona):\n' + lines.join('\n') : '';
   }
 
   /** Botón «Mejorar diseño» de la tarjeta de los Ojos. */
@@ -94,7 +118,8 @@ class EyesFeature {
       return '';
     }
     if (!eyesLib.pickTarget(this.project, this.servers)) return '';
-    const retries = this.privateMode ? 0 : Math.max(0, Math.min(3, cfg().get('visualRetries', 1)));
+    const localEyes = this.useLocalAgent && this.useLocalAgent(job);
+    const retries = localEyes ? Math.max(0, Math.min(2, cfg().get('localVisualRetries', 1))) : this.privateMode ? 0 : Math.max(0, Math.min(3, cfg().get('visualRetries', 1)));
     const refs = (job.images || []).filter(i => i && i.path && fs.existsSync(i.path));
     let fixResult = '';
     for (let round = 0; ; round++) {
@@ -107,6 +132,20 @@ class EyesFeature {
       if (token !== this.runId || !shot) return fixResult;
       this.add('vista', '', {...shot, before: round === 0 && before ? before : null});
       if (round >= retries) return fixResult;
+      // IA local pequeña: Arkon le "presta los ojos": le pasa en texto lo que se ve mal y ella lo corrige
+      if (localEyes) {
+        const report = await this.localEyesReport(shot);
+        const last = [...this.messages].reverse().find(m => m.role === 'vista');
+        if (!report) { if (last) { last.verdict = 'ok'; this.save(); this.push(); } return fixResult; }
+        this.progress = 'La IA local corrige lo que se ve mal…';
+        this.post({type: 'progress', text: this.progress});
+        const out = await this.localAgentOnce({...job, verifyFailure: report, local: true}, token);
+        if (token !== this.runId) return fixResult;
+        if (out.error) return fixResult;
+        fixResult = String(out.result || '');
+        if (last) { last.verdict = 'fixed'; last.fix = report.slice(0, 600); this.save(); this.push(); }
+        continue;
+      }
       // Codex revisa las capturas (y la referencia del usuario, si la hay)
       this.progress = 'Codex revisa las capturas…';
       this.post({type: 'progress', text: this.progress});

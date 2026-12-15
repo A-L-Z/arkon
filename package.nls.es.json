@@ -142,5 +142,11 @@
   "config.securityAiModel": "Modelo de Claude para la auditoría con IA (vacío = el de siempre). Ej.: opus para revisar más a fondo.",
   "config.securityToolTimeout": "Segundos máximos para cada herramienta de seguridad.",
   "cmd.home": "Inicio",
-  "config.homeOnStartup": "En el editor Arkon, al abrir sin proyecto, mostrar el inicio con el saludo y tus proyectos."
+  "config.homeOnStartup": "En el editor Arkon, al abrir sin proyecto, mostrar el inicio con el saludo y tus proyectos.",
+  "config.localUse": "Cuándo trabaja la IA local fuera del modo privado.",
+  "config.localUse.auto": "Solo sin internet o si Claude/Codex no están disponibles",
+  "config.localUse.small": "También en tareas sencillas (ahorra tokens)",
+  "config.localUse.off": "Nunca (salvo en modo privado)",
+  "config.localVisionModel": "Modelo de visión local (p. ej. moondream) que describe las capturas para la IA local. Vacío = sin visión.",
+  "config.localVisualRetries": "Rondas de corrección visual de la IA local con lo que detectan los Ojos."
 }

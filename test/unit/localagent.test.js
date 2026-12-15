@@ -128,3 +128,46 @@ test('recetas: esqueletos según el proyecto', () => {
   assert.match(agent.recipesFor('agrega un endpoint de usuarios', root).join(' '), /Express/);
   assert.equal(agent.recipesFor('cambia el color', root).length, 0);
 });
+
+test('herramientas: notas del proyecto, ejemplo a imitar y API real de los paquetes', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arkon-la-'));
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({type: 'module', dependencies: {react: '19.0.0', vite: '7.0.0', tailwindcss: '^4.1.0', 'mini-lib': '1.2.3'}}));
+  fs.mkdirSync(path.join(root, 'src/components'), {recursive: true});
+  const card = "import {formatea} from 'mini-lib';\n\nexport default function TarjetaProducto({nombre}) {\n  return <div className='p-4'>{formatea(nombre)}</div>;\n}\n";
+  fs.writeFileSync(path.join(root, 'src/components/TarjetaProducto.jsx'), card);
+  fs.mkdirSync(path.join(root, 'node_modules/mini-lib'), {recursive: true});
+  fs.writeFileSync(path.join(root, 'node_modules/mini-lib/package.json'), JSON.stringify({name: 'mini-lib', version: '1.2.3', types: 'index.d.ts'}));
+  fs.writeFileSync(path.join(root, 'node_modules/mini-lib/index.d.ts'), 'export declare function formatea(x: string): string;\nexport declare const VERSION: string;\nexport { a as alias, type B };\n');
+  const notes = agent.projectNotes(root, card);
+  assert.match(notes, /React con Vite/);
+  assert.match(notes, /ES modules/);
+  assert.match(notes, /Tailwind 4/);
+  assert.match(notes, /2 espacios/);
+  const ex = agent.similarExample(root, 'src/components/TarjetaServicio.jsx', 4000);
+  assert.match(ex, /TarjetaProducto\.jsx/);
+  const api = agent.packageApis(root, card, 2000);
+  assert.match(api, /mini-lib 1\.2\.3: formatea, VERSION, alias, B/);
+  assert.equal(agent.packageApis(root, "import fs from 'fs';", 2000), '');
+});
+
+test('banco de pruebas: cuenta las tareas que de verdad quedaron bien', async () => {
+  const bench = require(path.join(__dirname, '..', '..', 'lib', 'localbench'));
+  // Un "modelo" que acierta todo menos el HTML
+  const answers = {
+    'styles.css': '<<<<<<< BUSCAR\n  background: #333333;\n=======\n  background: #0a7d4f;\n>>>>>>> REEMPLAZAR',
+    'math.js': '<<<<<<< BUSCAR\n  return a - b;\n=======\n  return a + b;\n>>>>>>> REEMPLAZAR',
+    'util.js': '<<<<<<< BUSCAR\nmodule.exports = {mayusculas};\n=======\nfunction minusculas(texto) {\n  return String(texto).toLowerCase();\n}\n\nmodule.exports = {mayusculas, minusculas};\n>>>>>>> REEMPLAZAR',
+    'index.html': 'no sé',
+    'calc.js': '<<<<<<< BUSCAR\n  let x = 0;\n  for (const p of precios) {\n    x += p;\n  }\n  return x;\n=======\n  let total = 0;\n  for (const p of precios) {\n    total += p;\n  }\n  return total;\n>>>>>>> REEMPLAZAR',
+    'saludo.js': "```js\nfunction saludar(nombre) {\n  return 'Hola, ' + nombre;\n}\nmodule.exports = {saludar};\n```"
+  };
+  const ask = async (messages) => {
+    const u = messages[messages.length - 1].content;
+    const m = /PASO:[^`]*`([^`]+)`/.exec(u);
+    return {text: m && answers[m[1]] ? answers[m[1]] : '', tokens: 1};
+  };
+  const r = await bench.runBench({ask, ctxChars: 8000});
+  assert.equal(r.total, 6);
+  assert.equal(r.passed, 5, JSON.stringify(r.results));
+  assert.equal(r.results.find(x => x.id === 'html').ok, false);
+});

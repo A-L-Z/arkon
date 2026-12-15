@@ -1115,5 +1115,21 @@
   "palabras por segundo": "words per second",
   "primera respuesta en": "first answer in",
   "lento: usa tareas cortas y menciona el archivo con @": "slow: use short tasks and mention the file with @",
-  "Instala Ollama si falta, descarga el modelo ideal para tu equipo y lo deja listo": "Installs Ollama if missing, downloads the best model for your computer and gets it ready"
+  "Instala Ollama si falta, descarga el modelo ideal para tu equipo y lo deja listo": "Installs Ollama if missing, downloads the best model for your computer and gets it ready",
+  "Cuándo trabaja la IA local": "When the local AI works",
+  "Solo sin internet": "Only offline",
+  "También tareas sencillas": "Also simple tasks",
+  "Nunca": "Never",
+  "Sin internet, si Claude o Codex no están disponibles, y en tareas sencillas (ahorra tokens).": "Offline, when Claude or Codex are unavailable, and for simple tasks (saves tokens).",
+  "Nunca, salvo en modo privado.": "Never, except in private mode.",
+  "Solo sin internet o si Claude o Codex no están disponibles. El resto lo hacen ellos.": "Only offline or when Claude or Codex are unavailable. They do the rest.",
+  "Ojos para la IA local": "Eyes for the local AI",
+  "Sin visión": "No vision",
+  "Un modelo de visión describe la captura de la página para que la IA local sepa qué se ve mal.": "A vision model describes the page screenshot so the local AI knows what looks wrong.",
+  "Probar qué tan lista es": "Test how smart it is",
+  "Le da 6 tareas pequeñas en una carpeta temporal y cuenta cuántas resuelve": "Gives it 6 small tasks in a temporary folder and counts how many it solves",
+  "Última prueba:": "Last test:",
+  "Codex no está disponible ahora → la IA local": "Codex isn't available right now → the local AI",
+  "Sin internet →": "Offline →",
+  "Tarea sencilla →": "Simple task →"
 }

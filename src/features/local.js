@@ -27,8 +27,46 @@ class LocalFeature {
     return hardware.ollamaOptions(this.hw, {light, ctx: ctxSet || undefined, freeGB});
   }
 
+  /** ¿Hay una IA local configurada para trabajar? */
+  localReady() { return !!(cfg().get('localModel', '') && llm.PROVIDERS[this.localProvider] && llm.PROVIDERS[this.localProvider].local); }
+
+  /** ¿Hay internet? (consulta DNS rápida a los servicios de Claude y Codex; se recuerda 30 s) */
+  async isOnline() {
+    if (this._online && Date.now() - this._online.at < 30000) return this._online.ok;
+    const forced = cfg().get('localForceOffline', false);
+    let ok = !forced;
+    if (ok) {
+      ok = await new Promise(resolve => {
+        const timer = setTimeout(() => resolve(false), 2500);
+        require('dns').lookup('api.anthropic.com', err => {
+          if (!err) { clearTimeout(timer); return resolve(true); }
+          require('dns').lookup('api.openai.com', err2 => { clearTimeout(timer); resolve(!err2); });
+        });
+      });
+    }
+    this._online = {ok, at: Date.now()};
+    return ok;
+  }
+
+  /**
+   * ¿Esta tarea la hace la IA local aunque no estés en modo privado?
+   * Devuelve el motivo ('sin internet' | 'tarea sencilla') o ''.
+   * localUse: auto = solo sin internet o si Claude/Codex no están disponibles · small = además las tareas sencillas · off = nunca.
+   */
+  async localRouteReason(text, mentions, images) {
+    if (this.privateMode || !this.localReady() || (images && images.length)) return '';
+    const use = cfg().get('localUse', 'auto');
+    if (use === 'off') return '';
+    if (!(await this.isOnline())) return 'sin internet';
+    if (use === 'small') {
+      try { if (require('../../lib/router').classify(text, mentions || []).size === 'small' && !this.isRepeatedProblem(text)) return 'tarea sencilla'; } catch {}
+    }
+    return '';
+  }
+
   /** ¿Las tareas las hace el agente de Arkon (modelos pequeños) en lugar de Codex --oss? */
-  useLocalAgent() {
+  useLocalAgent(job) {
+    if (job && job.local) return this.localReady();
     if (!this.privateMode) return false;
     const mode = cfg().get('localAgent', 'auto');
     if (mode === 'arkon') return true;
@@ -222,14 +260,42 @@ class LocalFeature {
       await this.modelsRefresh();
       const speedTxt = speed ? ' · ' + Math.round(speed) + ' ' + t('palabras por segundo') + (speed < 6 ? ' (' + t('lento: usa tareas cortas y menciona el archivo con @') + ')' : '') : secs ? ' · ' + t('primera respuesta en') + ' ' + secs + ' s' : '';
       this.add('system', 'IA local lista: ' + rec.agent + ' para programar y ' + rec.complete + ' para autocompletar' + speedTxt + '. Arkon le da a la IA solo lo necesario, un archivo a la vez, y revisa cada cambio.', {kind: 'route'});
-      const priv = this.privateMode ? null : await vscode.window.showInformationMessage(t('Listo. ¿Activar el modo privado para programar solo con la IA local?'), 'Activar', 'Ahora no');
-      if (priv === 'Activar') await this.setPrivate(true);
+      if (!this.privateMode) this.add('system', cfg().get('localUse', 'auto') === 'off' ? 'La IA local está apagada en Ajustes › Modelos › Cuándo trabaja la IA local.' : 'Claude y Codex siguen haciendo el trabajo; la IA local entra sola cuando no hay internet o no están disponibles' + (cfg().get('localUse', 'auto') === 'small' ? ', y también en tareas sencillas' : '') + '. Puedes cambiarlo en Ajustes › Modelos.', {kind: 'route'});
     } catch (e) {
       this.setupStep('');
       if (e && e.message) this.notice(e.message);
     }
     this.localSetupCancel = false;
     this.push();
+  }
+
+  /** Banco de pruebas: cuántas tareas pequeñas resuelve tu IA local con las herramientas de Arkon. */
+  async localBench() {
+    if (!this.localReady()) { this.notice('Primero prepara la IA local.'); return; }
+    if (this.state !== 'idle') { this.notice('Espera a que termine la tarea en curso.'); return; }
+    await this.hardwareInfo();
+    const provider = this.localProvider, model = cfg().get('localModel', '');
+    const ollama = provider === 'ollama' ? this.localOllama() : null;
+    const ac = new AbortController();
+    this.brainAbort = ac;
+    this.state = 'running'; this.startedAt = Date.now(); this.currentTask = 'Prueba de la IA local';
+    hardware.busy.local = true;
+    try {
+      const b = hardware.modelParams(model);
+      const r = await require('../../lib/localbench').runBench({
+        ctxChars: Math.floor(((ollama && ollama.options.num_ctx) || 8192) * 2.6), tiny: b > 0 && b <= 3,
+        cancelled: () => ac.signal.aborted,
+        onProgress: text => { this.progress = text; this.post({type: 'progress', text}); },
+        ask: (messages, o) => llm.chatLocal({provider, model, messages, schema: o.schema, maxTokens: o.maxTokens, ollama, cfg: this.llmCfg(), signal: ac.signal, timeoutMs: 600000})
+      });
+      const mins = Math.max(1, Math.round(r.ms / 60000));
+      await this.context.globalState.update('arkon.localBench', {model, passed: r.passed, total: r.total, at: Date.now(), mins});
+      const failed = r.results.filter(x => !x.ok).map(x => x.title.toLowerCase());
+      this.add('system', 'Prueba de la IA local (' + model + '): resolvió ' + r.passed + ' de ' + r.total + ' tareas en ' + mins + ' min.' + (failed.length ? ' Falló en: ' + failed.join(', ') + '.' : ' ¡Todas bien!'), {kind: 'route'});
+    } catch (e) { if (!ac.signal.aborted) this.notice('La prueba no pudo terminar: ' + String(e.message || e).slice(0, 200)); }
+    hardware.busy.local = false;
+    if (this.brainAbort === ac) this.brainAbort = null;
+    this.state = 'idle'; this.progress = ''; this.save(); this.push();
   }
 
   localSetupStop() { this.localSetupCancel = true; this.modelPullCancel && this.modelPullCancel(); this.setupStep(''); }
@@ -246,10 +312,15 @@ class LocalFeature {
       light: cfg().get('localLight', true) !== false,
       agentMode: cfg().get('localAgent', 'auto'),
       usingAgent: this.useLocalAgent(),
+      localUse: cfg().get('localUse', 'auto'),
+      ready: this.localReady(),
+      vision: cfg().get('localVisionModel', ''),
+      bench: (() => { const b = this.context.globalState.get('arkon.localBench'); return b && b.model === cfg().get('localModel', '') ? b : null; })(),
       setup: this.localSetupState || null
     };
   }
 
+  async setLocalUse(v) { if (['auto', 'small', 'off'].includes(v)) await cfg().update('localUse', v, G); this.push(); }
   async setLocalLight(on) { await cfg().update('localLight', !!on, G); this.push(); }
   async setLocalAgentMode(v) { if (['auto', 'arkon', 'codex'].includes(v)) await cfg().update('localAgent', v, G); this.push(); }
 }

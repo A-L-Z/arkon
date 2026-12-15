@@ -129,7 +129,7 @@ class CodexFeature {
     let agentId = job.agent || 'codex';
     let agentName = agentId === 'codex' ? 'Codex' : ((agentsLib.find(cfg(), agentId) || {}).name || 'Codex');
     if (agentId !== 'codex' && !agentsLib.find(cfg(), agentId)) { agentId = 'codex'; agentName = 'Codex'; }
-    if (agentId === 'codex' && this.useLocalAgent()) agentName = 'IA local';
+    if (agentId === 'codex' && this.useLocalAgent(job)) agentName = 'IA local';
     let lastAgent = agentName;
 
     while (true) {
@@ -216,9 +216,17 @@ class CodexFeature {
   async codexOnce(job, token) {
     const t0 = Date.now();
     // IA local pequeña: el agente de Arkon trabaja paso a paso (Codex --oss la satura con instrucciones largas)
-    const local = this.useLocalAgent() && !job.visualReview;
-    const out = local ? await this.localAgentOnce(job, token) : await this.codexOnceInner(job, token);
+    const local = this.useLocalAgent(job) && !job.visualReview;
+    let out = local ? await this.localAgentOnce(job, token) : await this.codexOnceInner(job, token);
     this.logUsage(local ? 'IA local' : this.privateMode ? 'Codex (local)' : 'Codex', {tokens: out.tokens || 0, ms: Date.now() - t0});
+    // Codex no disponible (sin internet, límite, sesión vencida o sin instalar): si hay IA local, la tarea sigue con ella
+    if (!local && out.error && !job.visualReview && token === this.runId && this.localReady && this.localReady() && cfg().get('localUse', 'auto') !== 'off' &&
+        /usage limit|rate.?limit|quota|401|unauthori[sz]ed|not logged in|log ?in|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|network|stream disconnected|error sending request|ENOENT|no se encontr|not found: codex/i.test(String(out.error.message || out.error))) {
+      this.add('system', 'Codex no está disponible ahora → la IA local (' + cfg().get('localModel', '') + ') hace la tarea.', {kind: 'route'});
+      job.local = true;
+      out = await this.localAgentOnce(job, token);
+      this.logUsage('IA local', {tokens: out.tokens || 0, ms: 0});
+    }
     return out;
   }
 

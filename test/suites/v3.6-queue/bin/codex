@@ -3,6 +3,7 @@ if [ "$1" = "--version" ]; then echo "codex-cli 0.60"; exit 0; fi
 if [ "$1" = "login" ]; then echo "Logged in using ChatGPT"; exit 0; fi
 out=""; prev=""; for a in "$@"; do if [ "$prev" = "--output-last-message" ]; then out="$a"; fi; prev="$a"; done
 in=$(cat); echo "$@" >> /tmp/t7_codex_args; echo "---" >> /tmp/t7_codex_args; echo "$in" >> /tmp/t7_codex_in; echo "=====" >> /tmp/t7_codex_in
+if echo "$in" | grep -q "SIMULA LIMITE" && ! echo "$in" | grep -q "PASO:"; then echo "ERROR: You've hit your usage limit. Try again later." >&2; exit 1; fi
 if echo "$in" | grep -q "palabra OK"; then msg="OK";
 elif echo "$@" | grep -q "sandbox read-only"; then msg="Respuesta sobre el documento.";
 elif echo "$in" | grep -q "REVISIÓN VISUAL"; then

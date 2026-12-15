@@ -1,5 +1,11 @@
 # Historial de cambios
 
+## 5.8.0 — Una IA chiquita, pero lista
+- **Cuándo trabaja la IA local** (Ajustes › Modelos): *Solo sin internet* (lo normal: Claude y Codex hacen el trabajo y la IA local entra sola si no hay internet o si Codex llegó a su límite, venció la sesión o no está instalado), *También tareas sencillas* (ahorra tokens) o *Nunca*. *Preparar IA local* ya no activa el modo privado.
+- **Herramientas para modelos pequeños:** Arkon le da a la IA local cómo está hecho tu proyecto (framework, estilos, módulos, sangría y comillas), un archivo parecido del propio proyecto para imitar cuando crea uno nuevo, y los nombres que de verdad exportan tus paquetes instalados, para que no invente funciones. Si mencionas un archivo con @, va directo a él, también para crear archivos nuevos.
+- **Ojos para la IA local:** después de un cambio visual, Arkon le pasa en texto lo que detectan los Ojos (errores de consola, cosas que se salen de la pantalla, contraste, botones pequeños) y ella lo corrige. Con un modelo de visión local (moondream), además describe la captura.
+- **Probar qué tan lista es:** 6 tareas reales en una carpeta temporal (CSS, corregir un error, agregar una función, HTML, renombrar, crear un archivo) para medir tu modelo y comparar.
+
 ## 5.7.0 — Inicio de Arkon
 - **Pantalla de inicio:** al abrir el editor Arkon sin proyecto aparece "Buenos días / Buenas tardes / Buenas noches, tu nombre" con tu usuario de GitHub y la pregunta "¿En qué proyecto vamos a trabajar hoy?". Muestra tus proyectos en la computadora (recientes y las carpetas con git en ~/Proyectos y similares) y tus repositorios de GitHub, con buscador, filtros por organización y acciones rápidas (abrir carpeta, nuevo proyecto, nuevo repositorio).
 - Un clic abre el proyecto con el chat, el código y los archivos. Si un repositorio ya está clonado, se abre tu copia; si no, se abre en línea o se clona.

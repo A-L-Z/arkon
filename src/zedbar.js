@@ -5,6 +5,7 @@ const vscode = require('vscode');
 const {t} = require('./shared');
 
 const ITEMS = [
+  {id: 'home', icon: 'home', tip: 'Inicio: todos tus proyectos', cmd: 'arkon.home', side: 'left'},
   {id: 'files', icon: 'files', tip: 'Archivos del proyecto (Ctrl+Shift+E)', cmd: 'workbench.view.explorer', side: 'left'},
   {id: 'search', icon: 'search', tip: 'Buscar en el proyecto (Ctrl+Shift+F)', cmd: 'workbench.view.search', side: 'left'},
   {id: 'git', icon: 'source-control', tip: 'Git (Ctrl+Shift+G)', cmd: 'workbench.view.scm', side: 'left'},

@@ -22,7 +22,7 @@ function wav(sec){const n=16000*sec,b=Buffer.alloc(44+n*2);b.write('RIFF',0);b.w
  await p.handle({type:'ready'});
  await wait(1000);
  const L=bar.filter(b=>b.align===1).sort((a,b)=>b.prio-a.prio).map(b=>b.text), R=bar.filter(b=>b.align===2).sort((a,b)=>b.prio-a.prio).map(b=>b.text);
- ok(bar.every(b=>b.shown&&b.command) && L.join(' ')==='$(files) $(search) $(source-control) $(debug-alt) $(extensions)' && R.join(' ')==='$(terminal) $(comment-discussion) $(settings-gear)','barra inferior tipo Zed: paneles a la izquierda; terminal, Arkon y ajustes a la derecha');
+ ok(bar.every(b=>b.shown&&b.command) && L.join(' ')==='$(home) $(files) $(search) $(source-control) $(debug-alt) $(extensions)' && R.join(' ')==='$(terminal) $(comment-discussion) $(settings-gear)','barra inferior tipo Zed: paneles a la izquierda; terminal, Arkon y ajustes a la derecha');
  const iv=vscode._calls.findIndex(c=>c[0]==='workbench.view.explorer'), ia=vscode._calls.findIndex(c=>c[0]==='workbench.view.extension.arkon');
  ok(ia>=0,'en el editor Arkon, el chat se abre solo al iniciar');
  ok(iv>=0 && iv<ia,'con un proyecto abierto, también se muestran sus archivos');

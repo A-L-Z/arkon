@@ -176,6 +176,7 @@ class Arkon {
     this.busySince = 0;
     const last = [...this.messages].reverse().find(m => !['user', 'system'].includes(m.role)) || {};
     const outcome = this.state === 'awaiting' ? 'plan' : (last.role === 'error' || (last.role === 'verify' && !last.ok)) ? 'error' : 'done';
+    this.lastOutcome = {outcome, task: this.currentTask, at: Date.now()};
     this.notifyPhone(outcome, this.currentTask, secs).catch(() => {});
   }
   async notifyPhone(outcome, task, secs) {
@@ -263,6 +264,7 @@ class Arkon {
   }
   push() {
     this.watchForNotify();
+    if (this.windowTick) this.windowTick();
     const usage = this.usageToday();
     // Diccionario de la interfaz: se envía una vez y cuando cambia el idioma
     const L = lang();
@@ -429,6 +431,7 @@ class Arkon {
         case 'designFix': await this.designFix(String(m.msgId || '')); break;
         case 'designSetup': await this.designSetup(); break;
         case 'setLocalLight': await this.setLocalLight(!!m.value); break;
+        case 'openHome': await this.openHome(false); break;
         case 'localBench': await this.localBench(); break;
         case 'setLocalVision': await cfg().update('localVisionModel', String(m.value || ''), vscode.ConfigurationTarget.Global); this.push(); break;
         case 'setLocalUse': await this.setLocalUse(String(m.value || '')); break;

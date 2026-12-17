@@ -145,14 +145,14 @@ class GithubFeature {
   }
 
   /** Abre un repositorio en línea en esta ventana (los archivos se leen de GitHub). */
-  async githubOpenOnline(full, branch) {
+  async githubOpenOnline(full, branch, newWindow = false) {
     if (!validFull(full)) return;
     const info = this.repoInfo(full);
     const br = branch && validBranch(branch) ? branch : (info && info.defaultBranch) || 'main';
     await this.context.globalState.update('arkon.gh.branch.' + full, br);
     await this.context.globalState.update('arkon.gh.readonly.' + full, info ? !info.canPush : false);
     const uri = vscode.Uri.from({scheme: SCHEME, path: '/' + full});
-    await vscode.commands.executeCommand('vscode.openFolder', uri, {forceNewWindow: false});
+    await vscode.commands.executeCommand('vscode.openFolder', uri, {forceNewWindow: !!newWindow});
   }
 
   /** El sistema de archivos virtual que usa el editor para las carpetas arkon-gh:/dueño/repo */

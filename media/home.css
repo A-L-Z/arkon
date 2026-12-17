@@ -50,3 +50,12 @@ button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-off
 .connect p { margin: 0 0 12px; color: var(--muted); }
 .foot { margin-top: 12px; font-size: 11.5px; color: var(--muted); text-align: center; opacity: .8; }
 @media (max-width: 560px) { .row { flex-direction: column; align-items: stretch; } .ra { justify-content: flex-start; } }
+
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.status.working .dot { background: var(--vscode-progressBar-background, #3794ff); animation: pulso 1.4s ease-in-out infinite; }
+.status.attention { color: var(--vscode-editorWarning-foreground, inherit); }
+.status.attention .dot { background: var(--vscode-editorWarning-foreground, #cca700); }
+.status.ready .dot { background: var(--vscode-testing-iconPassed, #73c991); }
+@keyframes pulso { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .status.working .dot { animation: none; } }

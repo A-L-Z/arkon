@@ -9,12 +9,14 @@
       openFolder: 'Abrir carpeta', newProject: 'Nuevo proyecto', newRepo: 'Nuevo repositorio', all: 'Todos', mine: 'Míos', priv: 'Privado', ro: 'Solo lectura', archived: 'Archivado',
       onDisk: 'En tu computadora', none: 'Todavía no hay proyectos aquí.', noMatch: 'Nada coincide con la búsqueda.', connect: 'Conecta GitHub para ver aquí todos tus repositorios y los de tus organizaciones.',
       withGh: 'Con GitHub CLI', withPat: 'Con un token', loading: 'Cargando tus repositorios…', today: 'hoy', yesterday: 'ayer', days: d => 'hace ' + d + ' días', months: m => 'hace ' + m + (m === 1 ? ' mes' : ' meses'), years: y => 'hace ' + y + (y === 1 ? ' año' : ' años'),
-      hint: 'Escribe para buscar · Enter abre el primero', more: n => 'y ' + n + ' más: usa la búsqueda'},
+      hint: 'Escribe para buscar · Enter abre el primero', more: n => 'y ' + n + ' más: usa la búsqueda',
+      openNow: 'Abiertos ahora', go: 'Ir', thisWin: 'Esta ventana', working: 'Trabajando', planReady: 'Plan listo para aprobar', needsHelp: 'Necesita tu ayuda', ready: 'Listo', newWin: 'Se abre en otra ventana: este proyecto sigue trabajando'},
     en: {ask: 'Which project are we working on today?', search: 'Search projects…', local: 'On your computer', gh: 'On GitHub', open: 'Open', online: 'Open online', clone: 'Clone',
       openFolder: 'Open folder', newProject: 'New project', newRepo: 'New repository', all: 'All', mine: 'Mine', priv: 'Private', ro: 'Read-only', archived: 'Archived',
       onDisk: 'On your computer', none: 'No projects here yet.', noMatch: 'Nothing matches the search.', connect: 'Connect GitHub to see all your repositories and your organizations\' here.',
       withGh: 'With GitHub CLI', withPat: 'With a token', loading: 'Loading your repositories…', today: 'today', yesterday: 'yesterday', days: d => d + ' days ago', months: m => m + (m === 1 ? ' month ago' : ' months ago'), years: y => y + (y === 1 ? ' year ago' : ' years ago'),
-      hint: 'Type to search · Enter opens the first one', more: n => n + ' more: use search'}
+      hint: 'Type to search · Enter opens the first one', more: n => n + ' more: use search',
+      openNow: 'Open now', go: 'Go', thisWin: 'This window', working: 'Working', planReady: 'Plan ready to approve', needsHelp: 'Needs your help', ready: 'Ready', newWin: 'Opens in another window: this project keeps working'}
   };
   const L = () => T[(data && data.lang) || 'es'];
 
@@ -31,6 +33,23 @@
     if (d < 1) return L().today; if (d === 1) return L().yesterday; if (d < 30) return L().days(d);
     const m = Math.floor(d / 30); if (m < 12) return L().months(m);
     return L().years(Math.floor(m / 12));
+  }
+
+
+  function statusOf(o) {
+    const l = L();
+    if (!o) return null;
+    if (o.state === 'running') return {cls: 'working', text: l.working + (o.task ? ': «' + o.task + '»' : '')};
+    if (o.state === 'awaiting' || o.outcome === 'plan') return {cls: 'attention', text: l.planReady};
+    if (o.outcome === 'error') return {cls: 'attention', text: l.needsHelp};
+    return {cls: 'ready', text: l.ready};
+  }
+  function statusEl(o) {
+    const s = statusOf(o);
+    if (!s) return null;
+    const e = el('span', 'status ' + s.cls);
+    e.append(el('span', 'dot'), el('span', null, s.text));
+    return e;
   }
 
   function matches(text) { const q = query.trim().toLowerCase(); return !q || text.toLowerCase().includes(q); }
@@ -80,6 +99,23 @@
     const box = document.getElementById('lists');
     if (!box) return;
     box.replaceChildren();
+    // Abiertos ahora (en esta y otras ventanas)
+    const open = (data.open || []).filter(w => matches(w.name + ' ' + (w.home || '')));
+    if (open.length) {
+      const s0 = section(l.openNow, open.length);
+      for (const w of open) {
+        const r = el('div', 'row');
+        const info = el('div', 'info');
+        const name = el('div', 'rname', w.name);
+        if (w.self) name.append(el('span', 'tags'), el('span', 'tag', l.thisWin));
+        info.append(name);
+        const st = statusEl(w); if (st) info.append(st);
+        info.append(el('div', 'meta', w.home || ''));
+        r.append(info, btn(l.go, 'primary', () => vscode.postMessage({type: 'focus', id: w.id})));
+        s0.append(r);
+      }
+      box.append(s0);
+    }
     // Locales
     const local = data.local.filter(p => matches(p.name + ' ' + p.path + ' ' + (p.github || '')));
     const s1 = section(l.local, local.length);
@@ -88,8 +124,10 @@
       const r = el('div', 'row');
       const info = el('div', 'info');
       const name = el('div', 'rname', p.name);
-      info.append(name, el('div', 'meta', [p.home, p.github ? 'github.com/' + p.github : '', ago(p.at)].filter(Boolean).join(' · ')));
-      const go = btn(l.open, 'primary', () => vscode.postMessage({type: 'openLocal', path: p.path}));
+      info.append(name);
+      const st = statusEl(p.open); if (st) info.append(st);
+      info.append(el('div', 'meta', [p.home, p.github ? 'github.com/' + p.github : '', ago(p.at)].filter(Boolean).join(' · ')));
+      const go = btn(p.open ? l.go : l.open, 'primary', () => vscode.postMessage({type: 'openLocal', path: p.path}), data.inProject && !p.open ? l.newWin : '');
       r.append(info, go);
       r.addEventListener('dblclick', () => go.click());
       s1.append(r);
@@ -130,10 +168,11 @@
         for (const x of tags) tg.append(el('span', 'tag', x));
         name.append(tg);
         info.append(name);
+        const rst = statusEl(r.open); if (rst) info.append(rst);
         if (r.description) info.append(el('div', 'desc', r.description));
         info.append(el('div', 'meta', [r.language, ago(Date.parse(r.pushedAt))].filter(Boolean).join(' · ')));
         const actions = el('div', 'ra');
-        if (r.local) actions.append(btn(l.open, 'primary', () => vscode.postMessage({type: 'openLocal', path: r.local}), r.local));
+        if (r.local) actions.append(btn(r.open ? l.go : l.open, 'primary', () => vscode.postMessage({type: 'openLocal', path: r.local}), r.local));
         else actions.append(btn(l.online, 'primary', () => vscode.postMessage({type: 'openRepo', full: r.full, mode: 'online'})), btn(l.clone, 'ghost', () => vscode.postMessage({type: 'openRepo', full: r.full, mode: 'clone'})));
         row.append(info, actions);
         s2.append(row);
@@ -143,7 +182,16 @@
     box.append(s2);
   }
 
-  window.addEventListener('message', e => { if (e.data && e.data.type === 'home') { data = e.data; render(); } });
+  let lastKey = '';
+  window.addEventListener('message', e => {
+    if (!(e.data && e.data.type === 'home')) return;
+    const key = JSON.stringify(e.data);
+    if (key === lastKey) return;
+    const first = !data;
+    lastKey = key; data = e.data;
+    // Las actualizaciones periódicas solo repintan las listas (no te quitan el buscador ni el scroll)
+    if (first || !document.getElementById('lists')) render(); else { const y = window.scrollY; renderLists(); window.scrollTo(0, y); }
+  });
   document.addEventListener('keydown', e => {
     const q = document.getElementById('q');
     if (q && document.activeElement !== q && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) q.focus();

@@ -542,3 +542,6 @@ a.btn { text-decoration: none; display: inline-block; }
 .gh-srow .gh-search { flex: 1; min-width: 0; }
 .machine-setup { display: flex; align-items: center; gap: 8px; font-size: 12.5px; flex-wrap: wrap; }
 .machine-setup .linkbtn { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font-size: 12px; }
+.homebtn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 24px; height: 24px; border: 0; background: transparent; color: var(--muted); border-radius: 4px; cursor: pointer; }
+.homebtn:hover { background: var(--subtle); color: var(--fg, inherit); }
+.homebtn .ico { width: 14px; height: 14px; }

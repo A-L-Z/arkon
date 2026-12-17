@@ -1,5 +1,11 @@
 # Historial de cambios
 
+## 5.9.0 — Varios proyectos a la vez
+- **Botón de Inicio** en el chat (junto al nombre del proyecto) y en la barra inferior del editor Arkon: vas al Inicio sin cerrar lo que tienes abierto.
+- **Varios proyectos trabajando al mismo tiempo:** desde el Inicio, otro proyecto se abre en su propia ventana y el actual sigue trabajando. Cada ventana tiene su chat, su código y sus IAs.
+- **"Abiertos ahora"** en el Inicio: qué proyecto está trabajando (y en qué tarea), cuál tiene un plan para aprobar, cuál necesita tu ayuda y cuál está listo. *Ir* te lleva a su ventana.
+- Cuando un proyecto termina en otra ventana, la que estás viendo te avisa con un botón *Ir*.
+
 ## 5.8.0 — Una IA chiquita, pero lista
 - **Cuándo trabaja la IA local** (Ajustes › Modelos): *Solo sin internet* (lo normal: Claude y Codex hacen el trabajo y la IA local entra sola si no hay internet o si Codex llegó a su límite, venció la sesión o no está instalado), *También tareas sencillas* (ahorra tokens) o *Nunca*. *Preparar IA local* ya no activa el modo privado.
 - **Herramientas para modelos pequeños:** Arkon le da a la IA local cómo está hecho tu proyecto (framework, estilos, módulos, sangría y comillas), un archivo parecido del propio proyecto para imitar cuando crea uno nuevo, y los nombres que de verdad exportan tus paquetes instalados, para que no invente funciones. Si mencionas un archivo con @, va directo a él, también para crear archivos nuevos.

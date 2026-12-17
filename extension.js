@@ -19,6 +19,9 @@ function activate(context) {
   // En el editor Arkon el chat es el panel principal: se muestra a la derecha al abrir cada ventana.
   if (isArkonEditor()) require('./src/zedbar').createZedBar(context);
   // En el editor Arkon: con un proyecto abierto se muestran sus archivos (a la derecha) y el chat (a la izquierda).
+  // Varias ventanas: cada una avisa qué proyecto tiene y qué está haciendo (lo muestra el Inicio)
+  try { provider.windowsWatch(); } catch {}
+  sub({dispose: () => { try { clearInterval(provider._winTimer); provider.windows.remove(); } catch {} }});
   if (isArkonEditor()) setTimeout(async () => {
     const run = c => Promise.resolve(vscode.commands.executeCommand(c)).catch(() => {});
     // Sin proyecto abierto: la pantalla de inicio de Arkon (saludo y tus proyectos)
@@ -87,6 +90,6 @@ function activate(context) {
   sub(vscode.window.onDidChangeVisibleTextEditors(() => provider.decorate()));
   sub(vscode.workspace.onDidChangeTextDocument(e => provider.onEdit(e)));
 }
-function deactivate() { if (provider) provider.stop(); }
+function deactivate() { if (provider) { try { provider.windows.remove(); } catch {} provider.stop(); } }
 
 module.exports = {activate, deactivate};

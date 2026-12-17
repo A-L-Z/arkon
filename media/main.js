@@ -18,6 +18,7 @@
     refresh: '<svg viewBox="0 0 16 16"><path d="M13.25 8a5.25 5.25 0 1 1-1.54-3.71M13.25 2.75v2.5h-2.5"/></svg>',
     back: '<svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>',
     download: '<svg viewBox="0 0 16 16"><path d="M8 2v8.5M4.5 7 8 10.5 11.5 7M2.75 13.25h10.5"/></svg>',
+    home: '<svg viewBox="0 0 16 16"><path d="M2.5 7.25 8 2.75l5.5 4.5M4 6.25v7h3V10h2v3.25h3v-7"/></svg>',
     chip: '<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6.5 1.5v2.5M9.5 1.5v2.5M6.5 12v2.5M9.5 12v2.5M1.5 6.5H4M1.5 9.5H4M12 6.5h2.5M12 9.5h2.5"/></svg>',
     eye: '<svg viewBox="0 0 16 16"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></svg>',
     arrowUp: '<svg viewBox="0 0 16 16"><path d="M8 13V3.5M3.75 7.5 8 3.25l4.25 4.25"/></svg>',
@@ -495,6 +496,7 @@
     if (e.key === 'Escape' && rec.stream) { e.preventDefault(); e.stopPropagation(); stopRecording(false); }
   }, true);
   $('project').addEventListener('click', () => post('selectProject'));
+  $('homebtn').addEventListener('click', () => post('openHome'));
   (function () {
     const run = toolBtn('play', '', () => post('runServers'), 'Ejecutar proyecto (npm run dev…)');
     run.classList.add('runbtn'); run.id = 'runbtn';

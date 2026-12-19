@@ -390,6 +390,17 @@ class Arkon {
           break;
         }
         case 'steer': await this.steer(m.text); break;
+        case 'reportIssue': await this.reportIssue(m.msgId ? String(m.msgId) : ''); break;
+        case 'queueEdit': {
+          // Sale de la cola y vuelve al cuadro de texto (con sus adjuntos) para editarla
+          const i = this.queue.findIndex(q => q.id === m.id);
+          if (i < 0) break;
+          const [it] = this.queue.splice(i, 1);
+          for (const a of it.attachments || []) if (this.attachments.length < 6) this.attachments.push(a);
+          this.post({type: 'setInput', text: it.text});
+          this.push();
+          break;
+        }
         case 'queueRemove': this.queue = this.queue.filter(q => q.id !== m.id); this.push(); break;
         case 'queueClear': this.queue = []; this.queuePaused = false; this.push(); break;
         case 'queueResume': this.queuePaused = false; this.push(); break;
@@ -596,7 +607,7 @@ class Arkon {
 
 }
 
-const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models', 'parallel', 'search', 'map', 'ship', 'local', 'shield', 'github', 'home'];
+const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models', 'parallel', 'search', 'map', 'ship', 'local', 'shield', 'github', 'home', 'report'];
 for (const name of FEATURES) {
   const Feature = require('./features/' + name);
   for (const [key, d] of Object.entries(Object.getOwnPropertyDescriptors(Feature.prototype))) {

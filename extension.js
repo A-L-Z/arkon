@@ -102,6 +102,7 @@ function activate(context) {
   cmd('arkon.githubPush', () => P().githubPush());
   cmd('arkon.security', () => P().securityAudit(''));
   cmd('arkon.design', () => P().designSetup());
+  cmd('arkon.reportIssue', () => P().reportIssue(''));
   // Actualizaciones y donaciones
   try { require('./src/updater').activateUpdater(context); } catch {}
   sub(vscode.languages.registerCodeActionsProvider({scheme: 'file'}, {

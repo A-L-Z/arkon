@@ -167,6 +167,18 @@
   const FILE_RE = new RegExp('^(' + BT + '[^' + BT + ']+' + BT + '|\\S+)\\s*[—–:-]+\\s*(crear|nuevo|modificar|editar|actualizar|eliminar|borrar)\\b\\s*:?\\s*(.*)$', 'i');
   const OPS = {crear: 'Crear', nuevo: 'Crear', modificar: 'Modificar', editar: 'Modificar', actualizar: 'Modificar', eliminar: 'Eliminar', borrar: 'Eliminar'};
 
+  /** Diagrama de Mermaid dibujado en el chat, con opción de ver el código. */
+  function diagram(src) {
+    let svg = null;
+    try { svg = window.ArkonDiagram && window.ArkonDiagram.render(src, document); } catch (e) { svg = null; }
+    if (!svg) return null;
+    const fig = el('figure', 'mmfig');
+    const pre = el('pre', 'hidden'); pre.append(el('code', null, src));
+    const tog = el('button', 'tool mmcode', 'Ver código');
+    tog.addEventListener('click', () => { const show = pre.classList.toggle('hidden'); tog.textContent = show ? 'Ver código' : 'Ver diagrama'; svg.classList.toggle('hidden', !show); });
+    fig.append(svg, pre, tog);
+    return fig;
+  }
   function markdown(text) {
     const root = el('div', 'md');
     const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
@@ -178,11 +190,32 @@
       const fence = line.trim().startsWith(BT + BT + BT);
       if (fence) {
         closeBlocks();
+        const lang = line.trim().slice(3).trim().toLowerCase();
         const code = [];
         i++;
         while (i < lines.length && !lines[i].trim().startsWith(BT + BT + BT)) code.push(lines[i++]);
         i++;
+        const fig = lang === 'mermaid' ? diagram(code.join('\n')) : null;
+        if (fig) { root.append(fig); continue; }
         const pre = el('pre'); pre.append(el('code', null, code.join('\n'))); root.append(pre);
+        continue;
+      }
+      // Tablas: | a | b |  seguidas de |---|---|
+      if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(lines[i + 1])) {
+        closeBlocks();
+        const cells = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+        const aligns = cells(lines[i + 1]).map(c => /^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : '');
+        const wrapT = el('div', 'mdtable'), table = el('table'), thead = el('thead'), tbody = el('tbody');
+        const hr = el('tr');
+        cells(line).forEach((c, k) => { const th = el('th'); if (aligns[k]) th.style.textAlign = aligns[k]; inline(th, c); hr.append(th); });
+        thead.append(hr);
+        i += 2;
+        while (i < lines.length && /^\s*\|/.test(lines[i])) {
+          const tr = el('tr');
+          cells(lines[i]).forEach((c, k) => { const td = el('td'); if (aligns[k]) td.style.textAlign = aligns[k]; inline(td, c); tr.append(td); });
+          tbody.append(tr); i++;
+        }
+        table.append(thead, tbody); wrapT.append(table); root.append(wrapT);
         continue;
       }
       if (!line.trim()) { closeBlocks(); i++; continue; }
@@ -383,6 +416,8 @@
       if (e.key === 'Escape') { e.preventDefault(); closeMentions(); return; }
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
+    // Flecha arriba con el cuadro vacío: trae la última tarea de la cola para editarla
+    if (e.key === 'ArrowUp' && !input.value && (snap.queue || []).length) { e.preventDefault(); post('queueEdit', {id: snap.queue[snap.queue.length - 1].id}); }
   });
   $('send').addEventListener('click', () => { if (isBusy() && !input.value.trim()) post('stop'); else submit(); });
   $('mic').addEventListener('click', () => micClick());
@@ -982,7 +1017,8 @@
     if (m.explain.actions && m.explain.actions.length) foot.append(actionButtons(m.explain.actions, m.id, true));
     if (m.raw) {
       const tech = toolBtn(null, 'Detalle técnico', () => { pre.classList.toggle('hidden'); }, 'Ver el mensaje original');
-      foot.append(el('span', 'spacer'), tech);
+      const rep = toolBtn(null, 'Reportar', () => post('reportIssue', {msgId: m.id}), 'Abrir un informe para GitHub (sin tus datos)');
+      foot.append(el('span', 'spacer'), rep, tech);
     }
     c.append(foot);
     const pre = el('pre', 'vout hidden');
@@ -1769,6 +1805,7 @@
       button('Nuevo proyecto…', 'btn ghost', () => post('task', {text: '/nuevo-proyecto'})),
       button('Línea de tiempo', 'btn ghost', () => post('task', {text: '/linea'})),
       button('Buscar actualizaciones', 'btn ghost', () => post('checkUpdates')),
+      button('Reportar un problema', 'btn ghost', () => post('reportIssue')),
       button('Todos los ajustes', 'btn ghost', () => post('openSettings')));
     tl.append(tt);
     tl.append(el('div', 'muted small', 'Arkon ' + (d.version || '')));
@@ -1828,6 +1865,60 @@
     if (d.serversRunning) bar.append(toolBtn('stop', 'Detener', () => post('stopServers'), 'Detener servidores arrancados por Arkon'));
   }
 
+  // ---------- buscar en la conversación ----------
+  const find = {open: false, hits: [], at: -1};
+  function findClear() {
+    for (const m of document.querySelectorAll('#thread mark.hit')) { const t = document.createTextNode(m.textContent); m.replaceWith(t); t.parentNode && t.parentNode.normalize(); }
+    find.hits = []; find.at = -1;
+  }
+  function findApply(jump) {
+    findClear();
+    const q = $('findq').value.trim().toLowerCase();
+    if (q) {
+      const walker = document.createTreeWalker($('thread'), NodeFilter.SHOW_TEXT, {acceptNode: n => n.nodeValue.toLowerCase().includes(q) && !(n.parentElement && n.parentElement.closest('svg')) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT});
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      for (const node of nodes) {
+        let text = node.nodeValue, low = text.toLowerCase(), pos, frag = document.createDocumentFragment(), last = 0;
+        while ((pos = low.indexOf(q, last)) >= 0) {
+          frag.append(document.createTextNode(text.slice(last, pos)));
+          const mk = el('mark', 'hit', text.slice(pos, pos + q.length));
+          frag.append(mk); find.hits.push(mk);
+          last = pos + q.length;
+        }
+        frag.append(document.createTextNode(text.slice(last)));
+        node.replaceWith(frag);
+      }
+    }
+    if (find.hits.length) { find.at = jump === false ? Math.min(Math.max(find.at, 0), find.hits.length - 1) : find.hits.length - 1; findShow(); }
+    $('findn').textContent = q ? (find.hits.length ? (find.at + 1) + ' de ' + find.hits.length : 'Sin resultados') : '';
+  }
+  function findShow() {
+    find.hits.forEach((h, k) => h.classList.toggle('cur', k === find.at));
+    const h = find.hits[find.at];
+    if (h) h.scrollIntoView({block: 'center'});
+    $('findn').textContent = (find.at + 1) + ' de ' + find.hits.length;
+  }
+  function findStep(d) { if (!find.hits.length) return; find.at = (find.at + d + find.hits.length) % find.hits.length; findShow(); }
+  function findToggle(on) {
+    find.open = on;
+    $('findbar').classList.toggle('hidden', !on);
+    if (on) { $('findq').focus(); $('findq').select(); if ($('findq').value) findApply(); }
+    else { findClear(); $('findn').textContent = ''; }
+  }
+  $('findq').addEventListener('input', () => findApply());
+  $('findq').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); findStep(e.shiftKey ? 1 : -1); }
+    if (e.key === 'Escape') { e.preventDefault(); findToggle(false); input.focus(); }
+  });
+  $('findprev').addEventListener('click', () => findStep(-1));
+  $('findnext').addEventListener('click', () => findStep(1));
+  $('findclose').addEventListener('click', () => findToggle(false));
+  $('findbtn').addEventListener('click', () => findToggle(!find.open));
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f' && view === 'chat') { e.preventDefault(); findToggle(true); }
+  });
+
   // ---------- cola ----------
   function renderQueue() {
     const q = $('queue'), list = snap.queue || [];
@@ -1844,6 +1935,7 @@
     list.forEach((it, i) => {
       const row = el('div', 'queue-row');
       row.append(el('span', 'queue-n', String(i + 1)), el('span', 'queue-text', it.text + (it.files ? '  · ' + it.files + (it.files === 1 ? ' adjunto' : ' adjuntos') : '')));
+      row.append(toolBtn(null, 'Editar', () => post('queueEdit', {id: it.id}), 'Sacar de la cola para editarla'));
       if (i > 0) row.append(toolBtn('up', '', () => post('queueRunNow', {id: it.id}), 'Hacer a continuación'));
       row.append(toolBtn('x', '', () => post('queueRemove', {id: it.id}), 'Quitar de la cola'));
       q.append(row);
@@ -1964,6 +2056,7 @@
       box.append(wrap);
     }
     if (atBottom || !force) box.scrollTop = box.scrollHeight; else box.scrollTop = prevScroll;
+    if (find.open) findApply(false);
   }
 
   window.addEventListener('message', e => {
@@ -1990,6 +2083,11 @@
       if (dictBase === null) dictBase = input.value;
       input.value = dictJoin(String(d.text || '').replace(/\s+/g, ' ').trim());
       autosize(); updateComposer();
+    }
+    else if (d.type === 'setInput') {
+      input.value = d.text || '';
+      autosize(); persistState(); updateComposer(); input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
     }
     else if (d.type === 'insert') {
       const v = input.value;

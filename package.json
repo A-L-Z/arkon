@@ -2,7 +2,7 @@
   "name": "duo-ai-local",
   "displayName": "Arkon",
   "description": "%description%",
-  "version": "6.0.0",
+  "version": "6.1.0",
   "publisher": "local-duo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -258,6 +258,11 @@
       {
         "command": "arkon.home",
         "title": "%cmd.home%",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.reportIssue",
+        "title": "%cmd.reportIssue%",
         "category": "Arkon"
       }
     ],

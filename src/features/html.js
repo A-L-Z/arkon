@@ -18,8 +18,10 @@ class HtmlFeature {
   <button class="project" id="project" title="Cambiar proyecto"><span class="ico" data-icon="folder"></span><span class="project-name" id="projectname">Sin proyecto</span><span class="ico chev" data-icon="chevron"></span></button>
   <span class="branch" id="branch"></span>
   <button class="convchip hidden" id="convchip" title="Conversaciones de este proyecto"><span class="ico" data-icon="chat"></span><span id="convname"></span><span class="ico chev" data-icon="chevron"></span></button>
+  <button class="iconbtn findbtn" id="findbtn" title="Buscar en la conversación (Ctrl+F)"><span class="ico" data-icon="search"></span></button>
   <nav class="seg" aria-label="Vista"><button data-view="chat" class="active">Chat</button><button data-view="skills">Ajustes</button></nav>
 </div>
+<div class="findbar hidden" id="findbar" role="search"><input id="findq" type="search" placeholder="Buscar en la conversación" aria-label="Buscar en la conversación"><span class="findn" id="findn"></span><button class="tool" id="findprev" title="Anterior (Enter)">↑</button><button class="tool" id="findnext" title="Siguiente (Shift+Enter)">↓</button><button class="tool" id="findclose" title="Cerrar (Esc)">×</button></div>
 <main class="thread" id="thread" aria-live="polite"></main>
 <main class="panel hidden" id="panel"></main>
 <div class="activity hidden" id="activity"><span class="spinner"></span><span class="activity-label" id="activitylabel"></span><span class="activity-time" id="activitytime"></span><div class="activity-detail" id="activitydetail"></div><ol class="activity-steps" id="activitysteps"></ol><button class="steer hidden" id="steer" title="Codex se detiene en el paso actual y sigue con lo que escribiste, sin perder lo que ya hizo">Corregir ahora</button></div>
@@ -34,7 +36,7 @@ class HtmlFeature {
   <div class="composeright"><button class="privchip hidden" id="privchip" title="Modo privado: todo se hace en tu computadora. Pulsa para ver los ajustes.">Privado</button><button class="tool attach" id="pickfiles" title="Mencionar archivos o carpetas del proyecto" aria-label="Mencionar archivos"><span class="ico" data-icon="at"></span></button><button class="tool attach" id="mic" title="Dictar por voz" aria-label="Dictar por voz"><span class="ico" data-icon="mic"></span></button><button class="tool attach" id="attach" title="Adjuntar imágenes o documentos (también puedes pegarlos o arrastrarlos)" aria-label="Adjuntar archivos"><span class="ico" data-icon="clip"></span></button><input type="file" id="file" multiple hidden>
   <button class="send" id="send" aria-label="Enviar" title="Enviar (Enter)"><span class="ico" data-icon="arrowUp"></span></button></div>
 </div></div></div>
-</div><script nonce="${nonce}" src="${js}"></script></body></html>`;
+</div><script nonce="${nonce}" src="${webview.asWebviewUri(vscode.Uri.joinPath(media, 'diagram.js'))}"></script><script nonce="${nonce}" src="${js}"></script></body></html>`;
   }
 }
 

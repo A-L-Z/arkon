@@ -1,5 +1,12 @@
 # Historial de cambios
 
+## 6.1.0 — Más cómodo y más confiable
+- **Buscar en la conversación:** Ctrl+F (o la lupa arriba del chat) resalta las coincidencias; Enter y Shift+Enter para moverte entre ellas.
+- **Editar una tarea de la cola:** botón *Editar*, o flecha arriba con el cuadro vacío. Vuelve al cuadro de texto con sus adjuntos.
+- **Diagramas y tablas en el chat:** los diagramas de flujo de Mermaid se dibujan (monocromo, con *Ver código*) y las tablas de Markdown se ven como tablas.
+- **Reportar un problema** (Ajustes, botón *Reportar* en los errores o el comando): arma un informe con la versión, el sistema y los errores recientes, **sin tus claves, usuario, correo, rutas ni IPs**. Primero lo revisas; se copia y se abre GitHub para que lo pegues. Nada se envía solo.
+- **Actualizaciones para .deb y .rpm:** si instalaste el editor con un paquete del sistema, Arkon descarga el nuevo, comprueba su huella y te deja el comando (`sudo apt install …` o `sudo dnf install …`) escrito en una terminal para que lo confirmes.
+
 ## 6.0.0 — Cambia de proyecto sin detener el trabajo
 - **Motor de Arkon:** las tareas de cada proyecto corren en un proceso aparte. Si cierras el proyecto, abres otro o cierras el editor, la tarea sigue hasta terminar; después el motor se apaga solo.
 - **Botón de Inicio de verdad:** guarda tus archivos, cierra el proyecto en esa misma ventana y te lleva al Inicio. Desde ahí abres otro proyecto en la misma ventana, sin pestañas ni ventanas extra.

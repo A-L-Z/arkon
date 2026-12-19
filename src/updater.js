@@ -50,6 +50,36 @@ function editorInstallPlan() {
   return null;
 }
 
+/** Linux con el editor instalado por paquete (.deb o .rpm): 'deb' | 'rpm' | null. */
+function linuxPackageKind() {
+  if (process.platform !== 'linux') return null;
+  const appRoot = vscode.env.appRoot || '';
+  if (appRoot.startsWith(path.join(os.homedir(), '.local') + path.sep)) return null;
+  const {execFileSync} = require('child_process');
+  const owns = (cmd, args) => { try { execFileSync(cmd, args, {stdio: 'ignore', timeout: 4000}); return true; } catch { return false; } };
+  if (fs.existsSync('/usr/bin/dpkg') && owns('dpkg', ['-S', appRoot])) return 'deb';
+  if (fs.existsSync('/usr/bin/rpm') && owns('rpm', ['-qf', appRoot])) return 'rpm';
+  return null;
+}
+
+/** Instalado con .deb/.rpm: descarga el paquete (comprobando su huella) y te da el comando para instalarlo. */
+async function installPackage(kind, rel) {
+  const asset = up.packageAssetFor(rel.assets, kind);
+  if (!asset) { vscode.env.openExternal(vscode.Uri.parse(rel.url)); return; }
+  let file;
+  try {
+    file = await vscode.window.withProgress({location: vscode.ProgressLocation.Notification, title: 'Arkon: descargando ' + rel.version, cancellable: false}, async p => {
+      let last = 0;
+      return up.download(rel, asset, f => { const pct = Math.floor(f * 100); if (pct > last) { p.report({increment: pct - last, message: pct + ' %'}); last = pct; } });
+    });
+  } catch (e) { vscode.window.showErrorMessage('Arkon: ' + String(e.message || e).slice(0, 200)); return; }
+  const cmd = up.packageCommand(kind, file, {dnf: fs.existsSync('/usr/bin/dnf'), zypper: fs.existsSync('/usr/bin/zypper')});
+  const term = 'Abrir terminal con el comando', copy = 'Copiar comando';
+  const pick = await vscode.window.showInformationMessage('Arkon ' + rel.version + ' se descargó y su huella es correcta. Como lo instalaste con un paquete del sistema, instalarlo pide tu contraseña: ' + cmd + ' — después cierra y abre el editor.', term, copy);
+  if (pick === copy) { await vscode.env.clipboard.writeText(cmd); vscode.window.setStatusBarMessage('Arkon: comando copiado', 3000); }
+  else if (pick === term) { const t = vscode.window.createTerminal({name: 'Actualizar Arkon'}); t.show(); t.sendText(cmd, false); } // se escribe, no se ejecuta: tú lo confirmas
+}
+
 /** Programa la sustitución cuando se cierre el editor y lo vuelve a abrir. */
 function scheduleInstall(plan, file) {
   const pid = String(process.env.VSCODE_PID || process.ppid);
@@ -99,6 +129,7 @@ async function check(context, {manual = false} = {}) {
 async function install(t, rel) {
   const asset = t.kind === 'extension' ? rel.assets.find(a => /^arkon-.*\.vsix$/.test(a.name)) : up.editorAssetFor(rel.assets);
   const plan = t.kind === 'editor' ? editorInstallPlan() : {platform: 'vsix'};
+  if (t.kind === 'editor' && !plan) { const kind = linuxPackageKind(); if (kind) return installPackage(kind, rel); }
   if (!asset || !plan) { vscode.env.openExternal(vscode.Uri.parse(rel.url)); return; }
   let file;
   try {
@@ -129,4 +160,4 @@ function activateUpdater(context) {
   context.subscriptions.push({dispose: () => clearTimeout(timer)});
 }
 
-module.exports = {activateUpdater, check, editorInfo, editorInstallPlan, DONATE_URL};
+module.exports = {activateUpdater, check, editorInfo, editorInstallPlan, linuxPackageKind, installPackage, DONATE_URL};

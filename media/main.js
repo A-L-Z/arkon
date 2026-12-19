@@ -543,9 +543,35 @@
     const s = Math.max(0, Math.floor(ms / 1000));
     return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   }
+  const STEP_LABEL = {read: 'Lee', edit: 'Edita', cmd: 'Ejecuta', think: 'Piensa', tool: 'Herramienta', search: 'Busca', error: 'Error'};
+  function stepRow(s) {
+    const li = el('li', 'step step-' + s.k + (s.ok === false ? ' bad' : ''));
+    li.append(el('span', 'step-k', STEP_LABEL[s.k] || s.k), el('span', 'step-t', s.t));
+    if (s.ok === false) li.title = 'Terminó con error';
+    return li;
+  }
+  function paintSteps() {
+    const list = $('activitysteps');
+    const steps = isBusy() ? (snap.live || []) : [];
+    list.replaceChildren(...steps.slice(-6).map(stepRow));
+    list.classList.toggle('hidden', !steps.length);
+    updateSteer();
+  }
+  function updateSteer() {
+    const b = $('steer');
+    b.classList.toggle('hidden', !(isBusy() && snap.canSteer && input.value.trim()));
+  }
+  $('steer').addEventListener('click', () => {
+    const text = input.value.trim();
+    if (!text) return;
+    post('steer', {text});
+    input.value = ''; autosize(); persistState(); updateComposer(); updateSteer();
+  });
+  input.addEventListener('input', () => updateSteer());
   function updateActivity() {
     const busy = isBusy();
     $('activity').classList.toggle('hidden', !busy);
+    paintSteps();
     if (!busy) { if (tick) { clearInterval(tick); tick = null; } return; }
     $('activitylabel').textContent = snap.state === 'planning' ? 'Claude está preparando el plan' : 'Codex está trabajando';
     $('activitydetail').textContent = snap.progress || '';
@@ -581,6 +607,20 @@
     }, 'Copiar');
     b.setAttribute('aria-label', 'Copiar');
     return b;
+  }
+  /** Lo que hizo la IA, paso por paso (plegado). */
+  function stepsDetails(m) {
+    const d = el('details', 'steps-done');
+    const sm = m.summary || {};
+    const parts = [];
+    if (sm.read) parts.push(sm.read + (sm.read === 1 ? ' archivo leído' : ' archivos leídos'));
+    if (sm.edit) parts.push(sm.edit + (sm.edit === 1 ? ' archivo editado' : ' archivos editados'));
+    if (sm.cmd) parts.push(sm.cmd + (sm.cmd === 1 ? ' comando' : ' comandos'));
+    d.append(el('summary', null, 'Lo que hizo' + (parts.length ? ' · ' + parts.join(' · ') : ' · ' + m.steps.length + ' pasos')));
+    const ol = el('ol', 'activity-steps');
+    ol.append(...m.steps.map(stepRow));
+    d.append(ol);
+    return d;
   }
   function card(m, title, isPending, meta) {
     const parsed = markdown(m.text);
@@ -1884,6 +1924,7 @@
         const who = m.agent || 'Codex';
         const hh = head(m, 'Resultado'); hh.firstChild.textContent = who;
         wrap.append(hh, card(m, 'Resumen de ' + who, false));
+        if (m.steps && m.steps.length) wrap.append(stepsDetails(m));
       } else if (m.role === 'changes') {
         wrap.append(head(m, 'Revisión'), changesCard(m));
       } else if (m.role === 'setup') {
@@ -1930,6 +1971,7 @@
     const d = e.data || {};
     if (d.type === 'snapshot') { snap = d; render(false); }
     else if (d.type === 'progress') { snap.progress = d.text; $('activitydetail').textContent = d.text || ''; }
+    else if (d.type === 'live') { snap.live = d.steps || []; paintSteps(); }
     else if (d.type === 'mentionResults') { if (d.seq === mSeq && mStart >= 0) { mItems = d.items || []; mIndex = 0; paintMentions(); } }
     else if (d.type === 'dictation') {
       if (d.on) { dictBase = input.value; setDictating(true); }

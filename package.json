@@ -2,7 +2,7 @@
   "name": "duo-ai-local",
   "displayName": "Arkon",
   "description": "%description%",
-  "version": "5.9.0",
+  "version": "6.0.0",
   "publisher": "local-duo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -901,6 +901,11 @@
           "maximum": 2,
           "scope": "application",
           "description": "%config.localVisualRetries%"
+        },
+        "duoAI.backgroundEngine": {
+          "type": "boolean",
+          "default": true,
+          "description": "%config.backgroundEngine%"
         }
       }
     },

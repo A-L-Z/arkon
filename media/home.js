@@ -10,13 +10,15 @@
       onDisk: 'En tu computadora', none: 'Todavía no hay proyectos aquí.', noMatch: 'Nada coincide con la búsqueda.', connect: 'Conecta GitHub para ver aquí todos tus repositorios y los de tus organizaciones.',
       withGh: 'Con GitHub CLI', withPat: 'Con un token', loading: 'Cargando tus repositorios…', today: 'hoy', yesterday: 'ayer', days: d => 'hace ' + d + ' días', months: m => 'hace ' + m + (m === 1 ? ' mes' : ' meses'), years: y => 'hace ' + y + (y === 1 ? ' año' : ' años'),
       hint: 'Escribe para buscar · Enter abre el primero', more: n => 'y ' + n + ' más: usa la búsqueda',
-      openNow: 'Abiertos ahora', go: 'Ir', thisWin: 'Esta ventana', working: 'Trabajando', planReady: 'Plan listo para aprobar', needsHelp: 'Necesita tu ayuda', ready: 'Listo', newWin: 'Se abre en otra ventana: este proyecto sigue trabajando'},
+      openNow: 'Activos ahora', go: 'Ir', thisWin: 'Esta ventana', working: 'Trabajando', planReady: 'Plan listo para aprobar', needsHelp: 'Necesita tu ayuda', ready: 'Listo', newWin: 'Se abre en otra ventana: este proyecto sigue trabajando',
+      background: 'En segundo plano', otherWin: 'En otra ventana', needsAnswer: 'Necesita tu respuesta', finished: 'Terminó', finishedErr: 'Terminó con problemas'},
     en: {ask: 'Which project are we working on today?', search: 'Search projects…', local: 'On your computer', gh: 'On GitHub', open: 'Open', online: 'Open online', clone: 'Clone',
       openFolder: 'Open folder', newProject: 'New project', newRepo: 'New repository', all: 'All', mine: 'Mine', priv: 'Private', ro: 'Read-only', archived: 'Archived',
       onDisk: 'On your computer', none: 'No projects here yet.', noMatch: 'Nothing matches the search.', connect: 'Connect GitHub to see all your repositories and your organizations\' here.',
       withGh: 'With GitHub CLI', withPat: 'With a token', loading: 'Loading your repositories…', today: 'today', yesterday: 'yesterday', days: d => d + ' days ago', months: m => m + (m === 1 ? ' month ago' : ' months ago'), years: y => y + (y === 1 ? ' year ago' : ' years ago'),
       hint: 'Type to search · Enter opens the first one', more: n => n + ' more: use search',
-      openNow: 'Open now', go: 'Go', thisWin: 'This window', working: 'Working', planReady: 'Plan ready to approve', needsHelp: 'Needs your help', ready: 'Ready', newWin: 'Opens in another window: this project keeps working'}
+      openNow: 'Active now', go: 'Go', thisWin: 'This window', working: 'Working', planReady: 'Plan ready to approve', needsHelp: 'Needs your help', ready: 'Ready', newWin: 'Opens in another window: this project keeps working',
+      background: 'In the background', otherWin: 'In another window', needsAnswer: 'Needs your answer', finished: 'Finished', finishedErr: 'Finished with problems'}
   };
   const L = () => T[(data && data.lang) || 'es'];
 
@@ -39,7 +41,9 @@
   function statusOf(o) {
     const l = L();
     if (!o) return null;
-    if (o.state === 'running') return {cls: 'working', text: l.working + (o.task ? ': «' + o.task + '»' : '')};
+    if (o.needs) return {cls: 'attention', text: l.needsAnswer + ': «' + o.needs + '»'};
+    if (o.state === 'running' || o.state === 'planning') return {cls: 'working', text: l.working + (o.task ? ': «' + o.task + '»' : '')};
+    if (o.finished) return {cls: o.outcome === 'error' ? 'attention' : 'ready', text: (o.outcome === 'error' ? l.finishedErr : o.outcome === 'plan' ? l.planReady : l.finished) + (o.task ? ': «' + o.task + '»' : '')};
     if (o.state === 'awaiting' || o.outcome === 'plan') return {cls: 'attention', text: l.planReady};
     if (o.outcome === 'error') return {cls: 'attention', text: l.needsHelp};
     return {cls: 'ready', text: l.ready};
@@ -107,11 +111,12 @@
         const r = el('div', 'row');
         const info = el('div', 'info');
         const name = el('div', 'rname', w.name);
-        if (w.self) name.append(el('span', 'tags'), el('span', 'tag', l.thisWin));
+        const tag = w.self ? l.thisWin : w.inWindow ? l.otherWin : w.background ? l.background : '';
+        if (tag) name.append(el('span', 'tags'), el('span', 'tag', tag));
         info.append(name);
         const st = statusEl(w); if (st) info.append(st);
         info.append(el('div', 'meta', w.home || ''));
-        r.append(info, btn(l.go, 'primary', () => vscode.postMessage({type: 'focus', id: w.id})));
+        r.append(info, btn(w.self || w.inWindow ? l.go : l.open, 'primary', () => vscode.postMessage({type: 'focus', id: w.id})));
         s0.append(r);
       }
       box.append(s0);
@@ -127,7 +132,7 @@
       info.append(name);
       const st = statusEl(p.open); if (st) info.append(st);
       info.append(el('div', 'meta', [p.home, p.github ? 'github.com/' + p.github : '', ago(p.at)].filter(Boolean).join(' · ')));
-      const go = btn(p.open ? l.go : l.open, 'primary', () => vscode.postMessage({type: 'openLocal', path: p.path}), data.inProject && !p.open ? l.newWin : '');
+      const go = btn(p.open && (p.open.self || p.open.inWindow) ? l.go : l.open, 'primary', () => vscode.postMessage({type: 'openLocal', path: p.path}));
       r.append(info, go);
       r.addEventListener('dblclick', () => go.click());
       s1.append(r);
@@ -172,7 +177,7 @@
         if (r.description) info.append(el('div', 'desc', r.description));
         info.append(el('div', 'meta', [r.language, ago(Date.parse(r.pushedAt))].filter(Boolean).join(' · ')));
         const actions = el('div', 'ra');
-        if (r.local) actions.append(btn(r.open ? l.go : l.open, 'primary', () => vscode.postMessage({type: 'openLocal', path: r.local}), r.local));
+        if (r.local) actions.append(btn(r.open && (r.open.self || r.open.inWindow) ? l.go : l.open, 'primary', () => vscode.postMessage({type: 'openLocal', path: r.local}), r.local));
         else actions.append(btn(l.online, 'primary', () => vscode.postMessage({type: 'openRepo', full: r.full, mode: 'online'})), btn(l.clone, 'ghost', () => vscode.postMessage({type: 'openRepo', full: r.full, mode: 'clone'})));
         row.append(info, actions);
         s2.append(row);

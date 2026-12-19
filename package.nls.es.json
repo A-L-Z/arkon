@@ -148,5 +148,6 @@
   "config.localUse.small": "También en tareas sencillas (ahorra tokens)",
   "config.localUse.off": "Nunca (salvo en modo privado)",
   "config.localVisionModel": "Modelo de visión local (p. ej. moondream) que describe las capturas para la IA local. Vacío = sin visión.",
-  "config.localVisualRetries": "Rondas de corrección visual de la IA local con lo que detectan los Ojos."
+  "config.localVisualRetries": "Rondas de corrección visual de la IA local con lo que detectan los Ojos.",
+  "config.backgroundEngine": "Las tareas de cada proyecto corren en un proceso aparte (motor) que sigue trabajando aunque cierres el proyecto o el editor. Así puedes cambiar de proyecto desde el Inicio sin detenerlas."
 }

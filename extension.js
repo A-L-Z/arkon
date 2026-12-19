@@ -5,23 +5,55 @@ const path = require('path');
 const {BASE_SCHEME, isArkonEditor} = require('./src/shared');
 const {Arkon} = require('./src/arkon');
 const {migrateStorage} = require('./src/migrate');
-let provider;
+let provider, motor;
+
+/** Proyecto que usará el motor en segundo plano ('' = trabajar en la ventana, como antes). */
+function motorProject() {
+  if (process.env.ARKON_NO_MOTOR === '1') return '';
+  if (vscode.workspace.getConfiguration('duoAI').get('backgroundEngine', true) === false) return '';
+  const folders = vscode.workspace.workspaceFolders || [];
+  // Un solo proyecto local (los de GitHub en línea y los espacios con varias carpetas siguen en la ventana)
+  return folders.length === 1 && folders[0].uri.scheme === 'file' ? folders[0].uri.fsPath : '';
+}
 
 function activate(context) {
   try { migrateStorage(context.globalStorageUri && context.globalStorageUri.fsPath); } catch {}
-  provider = new Arkon(context);
+  const proj = motorProject();
+  provider = new Arkon(context, {passive: !!proj});
+  // P(): a quién van los comandos. Con motor, lo del chat se hace en el motor y lo de la ventana aquí.
+  let target = provider;
+  const P = () => target;
+  if (proj) {
+    const {MotorClient} = require('./src/motor/client');
+    motor = new MotorClient(context, provider, proj);
+    provider.engineClient = motor;
+    target = motor.proxy();
+    motor.start().then(ok => {
+      if (ok) return;
+      // Sin motor (no pudo arrancar): Arkon trabaja en esta ventana como antes
+      motor.fallback = true; provider.engineClient = null; provider.passive = false; target = provider;
+      provider.project = ''; provider.switchProject();
+      provider.notice('No se pudo iniciar el motor en segundo plano, así que Arkon trabaja en esta ventana: si la cierras, la tarea en curso se detiene. ' + (motor.lastError ? '(' + String(motor.lastError.message).slice(0, 160) + ')' : ''));
+    });
+  }
   const sub = d => context.subscriptions.push(d);
   // Proyectos de GitHub en línea (carpetas arkon-gh:/dueño/repo)
   if (vscode.workspace.registerFileSystemProvider) {
     try { sub(vscode.workspace.registerFileSystemProvider('arkon-gh', provider.githubFsProvider(), {isCaseSensitive: true})); } catch {}
   }
-  sub(vscode.window.registerWebviewViewProvider('arkon.chat', provider, {webviewOptions: {retainContextWhenHidden: true}}));
+  const chatView = !motor ? provider : {resolveWebviewView: (v, ...rest) => !motor.fallback ? motor.resolveWebviewView(v, ...rest) : provider.resolveWebviewView(v, ...rest)};
+  sub(vscode.window.registerWebviewViewProvider('arkon.chat', chatView, {webviewOptions: {retainContextWhenHidden: true}}));
   // En el editor Arkon el chat es el panel principal: se muestra a la derecha al abrir cada ventana.
   if (isArkonEditor()) require('./src/zedbar').createZedBar(context);
   // En el editor Arkon: con un proyecto abierto se muestran sus archivos (a la derecha) y el chat (a la izquierda).
   // Varias ventanas: cada una avisa qué proyecto tiene y qué está haciendo (lo muestra el Inicio)
   try { provider.windowsWatch(); } catch {}
   sub({dispose: () => { try { clearInterval(provider._winTimer); provider.windows.remove(); } catch {} }});
+  // Se volvió al Inicio con el botón (en VS Code u otros editores): el Inicio se abre en la ventana vacía
+  if (!isArkonEditor() && !(vscode.workspace.workspaceFolders || []).length && Date.now() - (context.globalState.get('arkon.homeNext', 0) || 0) < 120000) {
+    context.globalState.update('arkon.homeNext', 0);
+    setTimeout(() => provider.openHome(true).catch(() => {}), 500);
+  }
   if (isArkonEditor()) setTimeout(async () => {
     const run = c => Promise.resolve(vscode.commands.executeCommand(c)).catch(() => {});
     // Sin proyecto abierto: la pantalla de inicio de Arkon (saludo y tus proyectos)
@@ -33,43 +65,43 @@ function activate(context) {
   sub(vscode.languages.registerCodeLensProvider({scheme: 'file'}, provider.lens));
   const cmd = (id, fn) => sub(vscode.commands.registerCommand(id, fn));
   cmd('duoAI.open', () => vscode.commands.executeCommand('workbench.view.extension.arkon'));
-  cmd('duoAI.refreshContext', () => provider.refreshContext(true));
-  cmd('arkon.diagnose', () => provider.diagnose());
-  cmd('arkon.testConnection', () => provider.testConnection());
-  cmd('arkon.selectProject', () => provider.selectProject());
-  cmd('arkon.clearHistory', () => provider.clearHistory());
-  cmd('arkon.openMemory', () => provider.openMemory());
-  cmd('arkon.showSkills', () => provider.showView('skills'));
-  cmd('arkon.lensDiff', (msgId, rel) => provider.openDiff(msgId, rel));
-  cmd('arkon.lensAccept', (msgId, rel) => provider.acceptFile(msgId, rel));
-  cmd('arkon.lensRevert', (msgId, rel) => provider.revertFile(msgId, rel));
-  cmd('arkon.hunkAccept', (msgId, rel, sig) => provider.acceptHunk(msgId, rel, sig));
-  cmd('arkon.hunkRevert', (msgId, rel, sig) => provider.revertHunk(msgId, rel, sig));
-  cmd('arkon.dictate', () => provider.dictate());
-  cmd('arkon.dictationSend', () => provider.dictationSend());
-  cmd('arkon.dictationCancel', () => provider.dictationCancel());
-  cmd('arkon.fixDiagnostic', (uri, diag) => provider.fixDiagnostic(uri, diag));
-  cmd('arkon.askSelection', () => provider.insertMention('selección'));
-  cmd('arkon.mentionFile', uri => provider.insertMention(uri && provider.project ? path.relative(provider.project, uri.fsPath).replace(/\\/g, '/') : 'archivo'));
-  cmd('arkon.runServers', () => provider.runServers());
-  cmd('arkon.runSetup', () => { provider.activeView = 'skills'; provider.runSetup(true); });
-  cmd('arkon.stopServers', () => provider.stopServers());
+  cmd('duoAI.refreshContext', () => P().refreshContext(true));
+  cmd('arkon.diagnose', () => P().diagnose());
+  cmd('arkon.testConnection', () => P().testConnection());
+  cmd('arkon.selectProject', () => P().selectProject());
+  cmd('arkon.clearHistory', () => P().clearHistory());
+  cmd('arkon.openMemory', () => P().openMemory());
+  cmd('arkon.showSkills', () => P().showView('skills'));
+  cmd('arkon.lensDiff', (msgId, rel) => P().openDiff(msgId, rel));
+  cmd('arkon.lensAccept', (msgId, rel) => P().acceptFile(msgId, rel));
+  cmd('arkon.lensRevert', (msgId, rel) => P().revertFile(msgId, rel));
+  cmd('arkon.hunkAccept', (msgId, rel, sig) => P().acceptHunk(msgId, rel, sig));
+  cmd('arkon.hunkRevert', (msgId, rel, sig) => P().revertHunk(msgId, rel, sig));
+  cmd('arkon.dictate', () => P().dictate());
+  cmd('arkon.dictationSend', () => P().dictationSend());
+  cmd('arkon.dictationCancel', () => P().dictationCancel());
+  cmd('arkon.fixDiagnostic', (uri, diag) => P().fixDiagnostic(uri, diag));
+  cmd('arkon.askSelection', () => P().insertMention('selección'));
+  cmd('arkon.mentionFile', uri => P().insertMention(uri && P().project ? path.relative(P().project, uri.fsPath).replace(/\\/g, '/') : 'archivo'));
+  cmd('arkon.runServers', () => P().runServers());
+  cmd('arkon.runSetup', () => P().openSetup());
+  cmd('arkon.stopServers', () => P().stopServers());
   // Autocompletado con Tab (modelo local) y edición en línea
   const editorFx = require('./src/editor');
   try { editorFx.createAutocomplete(context); } catch {}
   cmd('arkon.inlineEdit', () => editorFx.inlineEdit(provider));
-  cmd('arkon.reviewPR', () => provider.reviewPR(''));
-  cmd('arkon.openMap', () => provider.openMap());
-  cmd('arkon.publish', () => provider.publish(''));
-  cmd('arkon.newProject', () => provider.newProject());
-  cmd('arkon.timeline', () => provider.timeline());
-  cmd('arkon.conversations', () => provider.convPick());
-  cmd('arkon.welcome', () => provider.welcomeStart());
-  cmd('arkon.home', () => provider.openHome(false));
-  cmd('arkon.githubProjects', () => provider.githubOpen());
-  cmd('arkon.githubPush', () => provider.githubPush());
-  cmd('arkon.security', () => provider.securityAudit(''));
-  cmd('arkon.design', () => provider.designSetup());
+  cmd('arkon.reviewPR', () => P().reviewPR(''));
+  cmd('arkon.openMap', () => P().openMap());
+  cmd('arkon.publish', () => P().publish(''));
+  cmd('arkon.newProject', () => P().newProject());
+  cmd('arkon.timeline', () => P().timeline());
+  cmd('arkon.conversations', () => P().convPick());
+  cmd('arkon.welcome', () => P().welcomeStart());
+  cmd('arkon.home', () => provider.goHome());
+  cmd('arkon.githubProjects', () => P().githubOpen());
+  cmd('arkon.githubPush', () => P().githubPush());
+  cmd('arkon.security', () => P().securityAudit(''));
+  cmd('arkon.design', () => P().designSetup());
   // Actualizaciones y donaciones
   try { require('./src/updater').activateUpdater(context); } catch {}
   sub(vscode.languages.registerCodeActionsProvider({scheme: 'file'}, {
@@ -90,6 +122,10 @@ function activate(context) {
   sub(vscode.window.onDidChangeVisibleTextEditors(() => provider.decorate()));
   sub(vscode.workspace.onDidChangeTextDocument(e => provider.onEdit(e)));
 }
-function deactivate() { if (provider) { try { provider.windows.remove(); } catch {} provider.stop(); } }
+function deactivate() {
+  if (provider) provider.closed = true;
+  if (motor) { try { motor.dispose(); } catch {} } // el motor sigue trabajando aunque se cierre la ventana
+  if (provider) { try { provider.windows.remove(); } catch {} provider.stop(); }
+}
 
 module.exports = {activate, deactivate};

@@ -41,7 +41,7 @@ for (const suite of fs.readdirSync(SUITES).sort()) {
     // Cada archivo empieza desde un proyecto limpio.
     const setup = spawnSync('bash', ['setup.sh'], {cwd: dir, encoding: 'utf8'});
     if (setup.status !== 0) { fail++; failures.push(`${suite}/${file}: setup.sh falló\n${setup.stderr}`); continue; }
-    const env = {...process.env, ARKON_ROOT: ROOT, PROJ: path.join(dir, 'proj'), PATH: path.join(dir, 'bin') + path.delimiter + process.env.PATH};
+    const env = {ARKON_NO_MOTOR: '1', ...process.env, ARKON_ROOT: ROOT, PROJ: path.join(dir, 'proj'), PATH: path.join(dir, 'bin') + path.delimiter + process.env.PATH};
     if (fs.existsSync(path.join(dir, 'home'))) env.HOME = path.join(dir, 'home');
     const t0 = Date.now();
     const runOnce = () => {

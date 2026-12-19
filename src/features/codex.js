@@ -2,6 +2,7 @@
 const {vscode, lang, i18n, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE_SCHEME, COMMAND_HELP, cfg, deco,
   stripAnsi, buildEnv, killTree, runProcess, isUnknownOption, compactNumber, slug,
   skillsLib, gitLib, router, redact, mentionsLib, serversLib, verifyLib, errorsLib, setupLib, commitMsg, agentsLib, docsLib, voiceLib, isArkonEditor} = require('../shared');
+const {LiveSteps} = require('../../lib/live');
 
 // Ejecución: Codex, reparto de subtareas entre agentes y verificación.
 class CodexFeature {
@@ -66,7 +67,8 @@ class CodexFeature {
   }
   buildResumePrompt(job) {
     const parts = [];
-    if (job.verifyFailure) parts.push('La verificación falló después de tus cambios. Corrige la causa (no desactives ni borres pruebas):\n' + job.verifyFailure);
+    if (job.steer) parts.push('El usuario corrige el rumbo a mitad de la tarea. Aplica esta indicación y termina la tarea original:\n' + job.steer);
+    else if (job.verifyFailure) parts.push('La verificación falló después de tus cambios. Corrige la causa (no desactives ni borres pruebas):\n' + job.verifyFailure);
     else parts.push('Continúa en el mismo proyecto con esta indicación:\n' + job.task);
     if (job.mentionsText) parts.push('Contexto indicado por el usuario:\n' + job.mentionsText);
     parts.push('Mismas reglas que antes. Al terminar responde breve: **Hecho**, **Comandos**, **Pendiente**.');
@@ -93,6 +95,8 @@ class CodexFeature {
     const effort = c.get('codexReasoning', 'medium');
     if (effort) extra.push('-c', 'model_reasoning_effort="' + effort + '"');
     return [
+      // --json: eventos de lo que hace (para verlo en vivo). Si tu Codex no lo conoce, se usa la siguiente variante.
+      ['exec', '--json', ...access, '--skip-git-repo-check', ...local, ...extra, ...(images || []).flatMap(i => ['-i', i.path]), '--output-last-message', lastFile, '-'],
       ['exec', ...access, '--skip-git-repo-check', ...local, ...extra, ...(images || []).flatMap(i => ['-i', i.path]), '--output-last-message', lastFile, '-'],
       ['exec', ...access, '--skip-git-repo-check', ...local, ...extra, '-'],
       ['exec', ...access, '--skip-git-repo-check', ...local, '-']
@@ -101,6 +105,7 @@ class CodexFeature {
 
   async runCodex(job) {
     const token = ++this.runId;
+    this.live = new LiveSteps(); this.steerQueue = null;
     this.state = 'running'; this.startedAt = Date.now(); this.progress = 'Guardando punto de control…'; this.push();
     if (cfg().get('branchPerTask', false) && !job.resumeId) {
       try {
@@ -141,6 +146,13 @@ class CodexFeature {
       if (agentId === 'codex') {
         const sessionId = this.codexSession && this.codexSession.project === this.project ? this.codexSession.id : null;
         out = await this.codexOnce(attempt === 0 ? job : {...job, verifyFailure: verification && verification.failureText, resumeId: sessionId || job.resumeId}, token);
+        // Corregiste el rumbo a media tarea: retoma la misma sesión con tu indicación
+        while (out.steered && this.steerQueue && token === this.runId) {
+          const steerText = this.steerQueue; this.steerQueue = null;
+          const sid = this.codexSession && this.codexSession.project === this.project ? this.codexSession.id : null;
+          this.progress = 'Codex sigue con tu corrección…'; this.push();
+          out = await this.codexOnce({...job, steer: steerText, resumeId: sid, verifyFailure: null, task: sid ? job.task : job.task + '\n\nCorrección del usuario a mitad de la tarea: ' + steerText}, token);
+        }
       } else {
         out = await this.agentOnce(agentId, attempt === 0 ? job : {...job, verifyFailure: verification && verification.failureText}, token);
         if (token !== this.runId) return;
@@ -172,8 +184,10 @@ class CodexFeature {
     }
 
     this.state = 'idle'; this.progress = '';
+    const steps = this.live && this.live.steps.length ? {steps: this.live.recent(60), summary: this.live.summary()} : {};
+    this.live = null;
     if (error) this.fail(lastAgent + ' terminó con error', error, {task: job.task});
-    if (lastResult) this.add('result', lastResult, {agent: lastAgent});
+    if (lastResult) this.add('result', lastResult, {agent: lastAgent, ...steps});
     else if (!error) this.add('result', lastAgent + ' terminó sin mensaje.', {agent: lastAgent});
     if (verification) {
       const text = verification.ok
@@ -237,18 +251,29 @@ class CodexFeature {
     const lastFile = path.join(os.tmpdir(), 'arkon-' + crypto.randomBytes(6).toString('hex') + '.md');
     const env = this.accessMode === 'full' ? undefined : buildEnv({npm_config_cache: path.join(os.tmpdir(), 'arkon-npm-cache')});
     let result = '', error = null;
+    const live = this.live || (this.live = new LiveSteps());
+    const onOut = s => { if (live.feed(s)) this.livePost(); };
+    // Se lanza y se anota el proceso de Codex (para poder corregir el rumbo a media tarea)
+    const runTracked = async (args, input) => {
+      const pr = this.spawnTracked(c.get('codexCommand', 'codex'), args, c.get('codexTimeoutMinutes', 30) * 60000, input, env, true, onOut);
+      this.codexProc = this.process;
+      try { return await pr; } finally { this.codexProc = null; }
+    };
+    const steered = () => !!this.steerQueue;
+    const textOut = out => /^\s*\{/.test(out) ? '' : out.trim(); // con --json la salida son eventos, no el mensaje
     try {
       // Continuación: retoma la sesión anterior con un mensaje corto (sin repetir plan ni memoria)
       if (job.resumeId) {
-        const r = await this.spawnTracked(c.get('codexCommand', 'codex'), this.codexResumeArgs(lastFile, job.resumeId, this.buildResumePrompt(job)), c.get('codexTimeoutMinutes', 30) * 60000, process.platform === 'win32' ? this.buildResumePrompt(job) : undefined, env, true);
+        const r = await runTracked(this.codexResumeArgs(lastFile, job.resumeId, this.buildResumePrompt(job)), process.platform === 'win32' ? this.buildResumePrompt(job) : undefined);
         if (token !== this.runId) return {result: '', error: null};
+        if (steered()) return {result: '', error: null, steered: true, tokens};
         const out = stripAnsi(r.stdout), err = stripAnsi(r.stderr);
         countTokens(err + '\n' + out);
         if (r.code === 0) {
           let last = '';
           try { last = fs.readFileSync(lastFile, 'utf8').trim(); } catch {}
-          this.codexSession = {id: this.parseSessionId(out + '\n' + err) || job.resumeId, at: Date.now(), project: this.project};
-          return {result: last || out.trim(), error: null, tokens};
+          this.codexSession = {id: live.sessionId || this.parseSessionId(out + '\n' + err) || job.resumeId, at: Date.now(), project: this.project};
+          return {result: last || live.lastMessage || textOut(out), error: null, tokens: tokens || live.tokens};
         }
         // Si no se pudo retomar, se hace una ejecución normal con todo el contexto
         this.codexSession = null;
@@ -259,17 +284,19 @@ class CodexFeature {
       const memoKey = 'arkon.codexVariant';
       const start = Math.min(this.context.globalState.get(memoKey, 0), variants.length - 1);
       for (let i = start; i < variants.length; i++) {
-        const r = await this.spawnTracked(c.get('codexCommand', 'codex'), variants[i], c.get('codexTimeoutMinutes', 30) * 60000, this.buildCodexPrompt(job), env, true);
+        const r = await runTracked(variants[i], this.buildCodexPrompt(job));
         if (token !== this.runId) return {result: '', error: null};
         const out = stripAnsi(r.stdout), err = stripAnsi(r.stderr);
         countTokens(err + '\n' + out);
-        const sid = this.parseSessionId(out + '\n' + err);
+        if (!tokens && live.tokens) tokens = live.tokens;
+        const sid = live.sessionId || this.parseSessionId(out + '\n' + err);
+        if (steered()) { if (sid) this.codexSession = {id: sid, at: Date.now(), project: this.project}; return {result: '', error: null, steered: true, tokens}; }
         if (sid) this.codexSession = {id: sid, at: Date.now(), project: this.project};
         if (r.code !== 0 && isUnknownOption(err + out) && i < variants.length - 1) continue;
         if (i !== start) this.context.globalState.update(memoKey, i);
         let last = '';
         try { last = fs.readFileSync(lastFile, 'utf8').trim(); } catch {}
-        result = last || out.trim();
+        result = last || live.lastMessage || textOut(out);
         if (r.timedOut) error = new Error('Tiempo agotado; se terminó el proceso.');
         else if (r.code !== 0) error = new Error('Código ' + r.code + ': ' + (err.slice(-2000) || out.slice(-800)));
         break;

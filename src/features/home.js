@@ -62,18 +62,80 @@ class HomeFeature {
 
   // ---------- varias ventanas ----------
   get windows() {
-    if (!this._windows) this._windows = new WindowRegistry(path.join(this.context.globalStorageUri.fsPath, 'ventanas'));
+    if (!this._windows) this._windows = new WindowRegistry(path.join(this.context.globalStorageUri.fsPath, 'ventanas'), this.windowsId || undefined);
     return this._windows;
   }
 
   /** Lo que esta ventana tiene abierto y qué está haciendo (lo ve el Inicio de todas las ventanas). */
   windowTick() {
+    if (this.closed) return;
     const on = this.online;
     const proj = on ? 'arkon-gh:' + on.full : (this.project || '');
     if (!proj) { this.windows.remove(); this.windows.last = ''; return; }
-    this.windows.write({project: proj, path: on ? '' : this.project, full: on ? on.full : '', name: on ? on.repo : path.basename(this.project), online: !!on,
-      state: this.state || 'idle', task: this.busy || this.state === 'awaiting' ? String(this.currentTask || '').slice(0, 120) : '',
-      outcome: this.lastOutcome || null});
+    const base = {project: proj, path: on ? '' : this.project, full: on ? on.full : '', name: on ? on.repo : path.basename(this.project), online: !!on};
+    // Ventana conectada al motor: solo avisa que tiene el proyecto abierto; el estado lo publica el motor.
+    if (this.passive) { this.windows.write({...base, window: true, engine: true, state: 'idle', task: '', outcome: null}); return; }
+    this.windows.write({...base, state: this.state || 'idle', task: this.busy || this.state === 'awaiting' ? String(this.currentTask || '').slice(0, 120) : '',
+      outcome: this.lastOutcome || null, ...(this.registryExtra ? this.registryExtra() : {})});
+  }
+
+  /** Proyectos activos: ventanas abiertas y motores trabajando en segundo plano, uno por proyecto. */
+  activeProjects() {
+    let list = [];
+    try { list = this.windows.list(); } catch {}
+    const groups = new Map();
+    for (const w of list) {
+      const k = w.online ? 'gh:' + w.full : w.path;
+      if (!k) continue;
+      const g = groups.get(k) || {};
+      if (String(w.id).startsWith('motor-')) g.engine = w; else g.win = w;
+      groups.set(k, g);
+    }
+    const out = [];
+    for (const [k, g] of groups) {
+      const src = g.engine || g.win;
+      out.push({key: k, id: (g.win || g.engine).id, name: src.name, path: src.path, full: src.full, online: !!src.online,
+        state: src.state || 'idle', task: src.task || '', outcome: src.outcome || null, needs: (g.engine && !g.engine.attached && g.engine.needs) || '',
+        self: !!(g.win && g.win.self), inWindow: !!g.win, background: !!g.engine && !g.win});
+    }
+    // Lo que terminó en segundo plano y todavía no has visto
+    const dir = path.join(this.context.globalStorageUri.fsPath, 'motor');
+    let names = [];
+    try { names = fs.readdirSync(dir).filter(n => n.endsWith('.terminado.json')); } catch {}
+    for (const n of names) {
+      let d;
+      try { d = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')); } catch { continue; }
+      if (!d || d.seen || !d.project || groups.has(d.project)) continue;
+      if (Date.now() - (d.at || 0) > 7 * 864e5) continue;
+      out.push({key: d.project, id: 'done-' + n.split('.')[0], name: d.name, path: d.project, state: 'idle', task: d.task || '', outcome: {outcome: d.outcome || 'done', task: d.task, at: d.at}, finished: true, background: true});
+    }
+    return out;
+  }
+
+  /** Botón de Inicio: guarda todo, cierra el proyecto en esta ventana y muestra el Inicio. Lo que se estaba haciendo sigue en el motor. */
+  async goHome() {
+    if (!this.hasWorkspace()) return this.openHome(false);
+    const working = this.busy || (this.parallelRunning || 0) > 0;
+    if (!this.passive && working) {
+      const here = 'Abrir el Inicio aquí', close = 'Cerrar de todos modos';
+      const pick = await vscode.window.showWarningMessage('Hay una tarea en curso y este proyecto no usa el motor en segundo plano: si lo cierras, la tarea se detiene.', here, close);
+      if (pick === here) return this.openHome(false);
+      if (pick !== close) return;
+    }
+    const run = c => Promise.resolve(vscode.commands.executeCommand(c)).catch(() => {});
+    await run('workbench.action.files.saveAll');
+    try { this.persist(); } catch {}
+    await this.context.globalState.update('arkon.homeNext', Date.now());
+    await run('workbench.action.closeFolder');
+  }
+
+  /** Abre un proyecto en esta misma ventana (lo de aquí sigue trabajando en el motor). */
+  async openProjectHere(dir) {
+    const run = c => Promise.resolve(vscode.commands.executeCommand(c)).catch(() => {});
+    // Sin motor y trabajando: se abre en otra ventana para no detener la tarea
+    const keep = this.hasWorkspace() && !this.passive && (this.busy || (this.parallelRunning || 0) > 0);
+    if (this.hasWorkspace() && !keep) await run('workbench.action.files.saveAll');
+    await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(dir), {forceNewWindow: keep});
   }
 
   /** Cada pocos segundos: señal de vida y avisos de lo que terminó en otras ventanas. */
@@ -86,14 +148,25 @@ class HomeFeature {
         const list = this.windows.list();
         const focused = !vscode.window.state || vscode.window.state.focused;
         for (const w of list) {
-          if (w.self) continue;
+          if (w.self || (w.window && w.engine)) continue;
+          const motor = String(w.id).startsWith('motor-');
+          if (motor && this.passive && w.path === this.project) continue; // ese proyecto lo estás viendo aquí
+          const go = () => motor && !w.attached && w.path ? this.openProjectHere(w.path) : this.focusWindow(w);
+          const btn = motor && !w.attached ? 'Abrir' : 'Ir';
+          // Una pregunta esperando respuesta en un proyecto que no está abierto
+          const nk = w.id + ':needs';
+          const prevNeeds = this._winSeen[nk];
+          this._winSeen[nk] = w.needs || '';
+          if (w.needs && prevNeeds !== undefined && prevNeeds !== w.needs && focused) {
+            vscode.window.showInformationMessage('Arkon · ' + w.name + ' ' + t('necesita tu respuesta') + ': «' + String(w.needs).slice(0, 80) + '»', btn).then(x => { if (x === btn) go(); });
+          }
           const seen = this._winSeen[w.id];
           this._winSeen[w.id] = w.outcome ? w.outcome.at : 0;
           if (!w.outcome) continue;
           // Solo la ventana que estás viendo avisa (y solo de lo nuevo)
           if (seen === undefined || seen === w.outcome.at || !focused) continue;
           const label = {done: 'terminó', plan: 'tiene un plan para aprobar', error: 'necesita tu ayuda'}[w.outcome.outcome] || 'terminó';
-          vscode.window.showInformationMessage('Arkon · ' + w.name + ' ' + t(label) + (w.outcome.task ? ': «' + String(w.outcome.task).slice(0, 60) + '»' : ''), 'Ir').then(go => { if (go === 'Ir') this.focusWindow(w); });
+          vscode.window.showInformationMessage('Arkon · ' + w.name + ' ' + t(label) + (w.outcome.task ? ': «' + String(w.outcome.task).slice(0, 60) + '»' : ''), btn).then(x => { if (x === btn) go(); });
         }
         if (this.homePanel && this.homePanel.visible !== false) this.homePush();
       } catch {}
@@ -118,15 +191,14 @@ class HomeFeature {
     const fullName = String(s.name || '').trim();
     let first = fullName.split(/\s+/)[0] || '';
     if (!first) { try { first = os.userInfo().username; } catch { first = ''; } first = first ? first[0].toUpperCase() + first.slice(1) : ''; }
-    let open = [];
-    try { open = this.windows.list(); } catch {}
-    const openBy = new Map(open.map(w => [w.online ? 'gh:' + w.full : w.path, w]));
-    const st = w => w ? {state: w.state, task: w.task, self: !!w.self, outcome: w.outcome ? w.outcome.outcome : ''} : null;
+    const open = this.activeProjects();
+    const openBy = new Map(open.map(w => [w.key, w]));
+    const st = w => w ? {state: w.state, task: w.task, self: !!w.self, outcome: w.outcome ? w.outcome.outcome : '', needs: w.needs || '', inWindow: !!w.inWindow, background: !!w.background, finished: !!w.finished} : null;
     return {
       type: 'home', lang: en ? 'en' : 'es', greeting: greeting(new Date(), en), name: first, fullName, user: s.user || '', signedIn: !!s.user,
       loading: !!s.loading, error: s.error || '',
       local: local.map(p => ({...p, home: p.path.startsWith(os.homedir()) ? '~' + p.path.slice(os.homedir().length) : p.path, open: st(openBy.get(p.path))})),
-      open: open.map(w => ({id: w.id, name: w.name, path: w.path, full: w.full, online: w.online, home: w.path && w.path.startsWith(os.homedir()) ? '~' + w.path.slice(os.homedir().length) : (w.full || w.path), ...st(w)})).sort((a, b) => (b.state !== 'idle') - (a.state !== 'idle')),
+      open: open.map(w => ({id: w.id, name: w.name, path: w.path, full: w.full, online: w.online, home: w.path && w.path.startsWith(os.homedir()) ? '~' + w.path.slice(os.homedir().length) : (w.full || w.path), ...st(w)})).sort((a, b) => (b.state !== 'idle' || !!b.needs) - (a.state !== 'idle' || !!a.needs)),
       repos: (s.repos || []).map(r => ({full: r.full, owner: r.owner, name: r.name, private: r.private, description: r.description, language: r.language, pushedAt: r.pushedAt, canPush: r.canPush, archived: r.archived, local: clones.get(r.full.toLowerCase()) || '', open: st(openBy.get('gh:' + r.full) || openBy.get(clones.get(r.full.toLowerCase())))})),
       inProject: this.hasWorkspace(),
       version: require('../../package.json').version
@@ -172,26 +244,36 @@ class HomeFeature {
         const dir = String(m.path || '');
         if (!dir || !fs.existsSync(dir)) { this.notice('Esa carpeta ya no existe.'); await this.homePush(); return; }
         this.rememberProject(dir);
-        // Si esta ventana ya tiene un proyecto (quizá trabajando), el otro se abre en otra ventana
-        await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(dir), {forceNewWindow: this.hasWorkspace()});
+        // Abierto en otra ventana: se va a esa. Si no, se abre aquí (lo de este proyecto sigue en el motor).
+        const there = this.activeProjects().find(w => w.path === dir && w.inWindow && !w.self);
+        if (there) { await this.focusWindow(there); break; }
+        if (this.project === dir && this.hasWorkspace()) { if (this.homePanel) this.homePanel.dispose(); await vscode.commands.executeCommand('workbench.view.extension.arkon'); break; }
+        await this.openProjectHere(dir);
         break;
       }
       case 'openRepo': {
         const full = String(m.full || '');
         if (m.mode === 'clone') await this.githubClone(full);
-        else await this.githubOpenOnline(full, '', this.hasWorkspace());
+        else await this.githubOpenOnline(full, '', this.hasWorkspace() && !this.passive && (this.busy || (this.parallelRunning || 0) > 0));
         break;
       }
       case 'openFolder': {
         const picked = await vscode.window.showOpenDialog({canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: t('Abrir')});
-        if (picked && picked[0]) { this.rememberProject(picked[0].fsPath); await vscode.commands.executeCommand('vscode.openFolder', picked[0], {forceNewWindow: this.hasWorkspace()}); }
+        if (picked && picked[0]) { this.rememberProject(picked[0].fsPath); await this.openProjectHere(picked[0].fsPath); }
         break;
       }
       case 'newProject': await this.newProject(); break;
       case 'newRepo': await this.githubNewRepo(); await this.homePush(); break;
       case 'signIn': await this.githubSignIn(String(m.method || 'gh')); await this.homePush(); break;
       case 'chat': await vscode.commands.executeCommand('workbench.view.extension.arkon'); break;
-      case 'focus': { const w = this.windows.list().find(x => x.id === m.id); if (w && w.self) { if (this.homePanel) this.homePanel.dispose(); await vscode.commands.executeCommand('workbench.view.extension.arkon'); } else if (w) await this.focusWindow(w); break; }
+      case 'focus': {
+        const w = this.activeProjects().find(x => x.id === m.id);
+        if (!w) { await this.homePush(); break; }
+        if (w.self) { if (this.homePanel) this.homePanel.dispose(); await vscode.commands.executeCommand('workbench.view.extension.arkon'); }
+        else if (w.inWindow || w.online) await this.focusWindow(w);
+        else if (w.path) await this.openProjectHere(w.path);
+        break;
+      }
     }
   }
 

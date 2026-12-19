@@ -22,7 +22,7 @@ class HtmlFeature {
 </div>
 <main class="thread" id="thread" aria-live="polite"></main>
 <main class="panel hidden" id="panel"></main>
-<div class="activity hidden" id="activity"><span class="spinner"></span><span class="activity-label" id="activitylabel"></span><span class="activity-time" id="activitytime"></span><div class="activity-detail" id="activitydetail"></div></div>
+<div class="activity hidden" id="activity"><span class="spinner"></span><span class="activity-label" id="activitylabel"></span><span class="activity-time" id="activitytime"></span><div class="activity-detail" id="activitydetail"></div><ol class="activity-steps" id="activitysteps"></ol><button class="steer hidden" id="steer" title="Codex se detiene en el paso actual y sigue con lo que escribiste, sin perder lo que ya hizo">Corregir ahora</button></div>
 <div class="servers hidden" id="servers"></div>
 <div class="queue hidden" id="queue"></div>
 <div class="composer" id="composer"><div class="mentions hidden" id="mentions" role="listbox"></div><div class="composebox" id="composebox"><div class="thumbs hidden" id="thumbs"></div><textarea id="input" rows="1" aria-label="Mensaje" placeholder="Describe lo que quieres construir… (@ para mencionar)"></textarea>

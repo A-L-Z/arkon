@@ -33,7 +33,7 @@ class ProcessFeature {
   }
 
   /** Lanza un proceso registrado como "activo" para que Detener pueda terminarlo. */
-  spawnTracked(command, args, timeout, input, env, progress) {
+  spawnTracked(command, args, timeout, input, env, progress, onStdout) {
     let child;
     const onLine = s => {
       const lines = stripAnsi(s).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -43,8 +43,38 @@ class ProcessFeature {
       cwd: this.project, env: env || buildEnv(), timeout, input,
       onSpawn: ch => { child = ch; this.process = ch; this.procs.add(ch); },
       onExit: () => { this.procs.delete(child); if (this.process === child) this.process = null; },
-      onStderr: progress ? onLine : undefined
+      onStderr: progress ? onLine : undefined,
+      onStdout
     }).catch(e => { throw new Error('No se pudo iniciar "' + command + '": ' + e.message + '. Usa "Probar Claude y Codex" o indica la ruta completa en Ajustes › duoAI.'); });
+  }
+
+  /** Pasos de la IA en vivo (lo que lee, edita y ejecuta), con un poco de calma para no saturar el panel. */
+  livePost() {
+    if (!this.live) return;
+    const now = Date.now();
+    clearTimeout(this._liveTimer);
+    const send = () => { this._liveAt = Date.now(); this.post({type: 'live', steps: this.live ? this.live.recent(10) : []}); };
+    if (now - (this._liveAt || 0) > 300) send(); else this._liveTimer = setTimeout(send, 300);
+  }
+
+  /**
+   * Corregir el rumbo a media tarea: Codex se detiene en el paso actual y retoma la misma sesión
+   * con tu indicación (sin perder lo que ya hizo). Si no se puede, la indicación va a la cola.
+   */
+  async steer(text) {
+    text = String(text || '').trim();
+    if (!text) return;
+    if (this.state === 'running' && this.codexProc && this.codexProc.exitCode === null) {
+      this.add('user', text, {kind: 'steer'});
+      this.steerQueue = (this.steerQueue ? this.steerQueue + '\n' : '') + text;
+      this.setProgress('Aplicando tu corrección…');
+      const ch = this.codexProc;
+      killTree(ch, 'SIGTERM');
+      setTimeout(() => { if (ch.exitCode === null && ch.signalCode === null) killTree(ch, 'SIGKILL'); }, 2000).unref?.();
+      return;
+    }
+    this.enqueue(text);
+    this.notice('En este paso no se puede corregir sobre la marcha: tu indicación quedó en la cola y se hará al terminar.');
   }
 
   setProgress(line) {

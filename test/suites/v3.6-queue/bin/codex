@@ -3,6 +3,12 @@ if [ "$1" = "--version" ]; then echo "codex-cli 0.60"; exit 0; fi
 if [ "$1" = "login" ]; then echo "Logged in using ChatGPT"; exit 0; fi
 out=""; prev=""; for a in "$@"; do if [ "$prev" = "--output-last-message" ]; then out="$a"; fi; prev="$a"; done
 in=$(cat); echo "$@" >> /tmp/t7_codex_args; echo "---" >> /tmp/t7_codex_args; echo "$in" >> /tmp/t7_codex_in; echo "=====" >> /tmp/t7_codex_in
+json=0; for a in "$@"; do [ "$a" = "--json" ] && json=1; done
+if echo "$@" | grep -q "corrige el rumbo"; then
+  echo "steer: $*" >> /tmp/t7_steer; echo "corregido" > steer.txt
+  [ $json = 1 ] && echo '{"type":"item.completed","item":{"id":"i9","type":"file_change","changes":[{"path":"steer.txt","kind":"add"}],"status":"completed"}}'
+  [ -n "$out" ] && printf "**Hecho** con tu corrección" > "$out"; exit 0
+fi
 if echo "$in" | grep -q "SIMULA LIMITE" && ! echo "$in" | grep -q "PASO:"; then echo "ERROR: You've hit your usage limit. Try again later." >&2; exit 1; fi
 if echo "$in" | grep -q "palabra OK"; then msg="OK";
 elif echo "$@" | grep -q "sandbox read-only"; then msg="Respuesta sobre el documento.";
@@ -22,6 +28,18 @@ elif echo "$in" | grep -q "MOSTRAR NOMBRE"; then
 elif echo "$in" | grep -q "EN LINEA CAMBIO"; then
   echo "cambio desde la IA" >> README.md; echo "pwd=$(pwd)" >> /tmp/t7_online_pwd
   msg="**Hecho** cambio en línea"
+elif echo "$in" | grep -q "VIVO LENTA"; then
+  echo "vivo json=$json" >> /tmp/t7_vivo
+  cat <<'J'
+{"type":"thread.started","thread_id":"0199aaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"}
+{"type":"item.started","item":{"id":"i1","type":"command_execution","command":"bash -lc 'cat src/app.js'","status":"in_progress"}}
+{"type":"item.completed","item":{"id":"i1","type":"command_execution","command":"bash -lc 'cat src/app.js'","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"i2","type":"reasoning","text":"**Revisando** la estructura"}}
+{"type":"item.started","item":{"id":"i3","type":"command_execution","command":"npm test","status":"in_progress"}}
+J
+  sleep 8; msg="**Hecho** vivo"
+elif echo "$in" | grep -q "MOTOR LENTA"; then
+  sleep 3; echo "hecho por el motor" > motor.txt; echo "pid=$PPID" >> /tmp/t7_motor_pids; msg="**Hecho** tarea del motor"
 elif echo "$in" | grep -q "LENTA PARALELA"; then
   sleep 30; msg="lenta"
 elif echo "$in" | grep -q "caja roja"; then

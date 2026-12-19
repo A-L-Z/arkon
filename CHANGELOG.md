@@ -1,5 +1,18 @@
 # Historial de cambios
 
+## 6.0.0 — Cambia de proyecto sin detener el trabajo
+- **Motor de Arkon:** las tareas de cada proyecto corren en un proceso aparte. Si cierras el proyecto, abres otro o cierras el editor, la tarea sigue hasta terminar; después el motor se apaga solo.
+- **Botón de Inicio de verdad:** guarda tus archivos, cierra el proyecto en esa misma ventana y te lleva al Inicio. Desde ahí abres otro proyecto en la misma ventana, sin pestañas ni ventanas extra.
+- **Activos ahora** en el Inicio: cada proyecto con su estado (*Trabajando: «tarea»*, *Plan listo para aprobar*, *Necesita tu respuesta*, *Terminó*), también los que trabajan en segundo plano. Te avisa cuando uno termina o te pregunta algo.
+- **Si el motor necesita preguntarte algo** y el proyecto está cerrado, la pregunta espera; al volver a abrirlo aparece y sigue.
+- **Al volver a un proyecto** el chat se reconecta y ves todo lo que hizo mientras no estabas.
+- **Ver a la IA trabajar en vivo:** mientras Codex trabaja ves qué archivo lee, qué edita y qué comando ejecuta. Al terminar, el resultado guarda *Lo que hizo* paso por paso.
+- **Corregir ahora:** escribe una indicación mientras Codex trabaja y pulsa *Corregir ahora*: se detiene en el paso actual y sigue con tu corrección en la misma sesión, sin perder lo que ya hizo.
+- **Se recupera solo:** si el motor se cae, la ventana lo vuelve a arrancar y la conversación sigue igual.
+- **Seguridad:** el motor solo acepta conexiones de tu propia computadora (socket local y llave aleatoria en un archivo solo tuyo) y tus claves de API nunca se escriben en disco.
+- Si un proyecto se abre en otra ventana, esa toma el control; al volver a la primera, lo recupera.
+- Los proyectos de GitHub en línea y los espacios con varias carpetas siguen trabajando en la ventana, como antes. El motor se puede apagar en Ajustes (`duoAI.backgroundEngine`).
+
 ## 5.9.0 — Varios proyectos a la vez
 - **Botón de Inicio** en el chat (junto al nombre del proyecto) y en la barra inferior del editor Arkon: vas al Inicio sin cerrar lo que tienes abierto.
 - **Varios proyectos trabajando al mismo tiempo:** desde el Inicio, otro proyecto se abre en su propia ventana y el actual sigue trabajando. Cada ventana tiene su chat, su código y sus IAs.

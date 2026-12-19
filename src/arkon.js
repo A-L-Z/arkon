@@ -8,8 +8,12 @@ const notifyLib = require('../lib/notify');
 // Núcleo de Arkon: estado, almacenamiento, comunicación con el panel y cola de tareas.
 // Las demás capacidades viven en src/features/ y se agregan a la clase al final del archivo.
 class Arkon {
-  constructor(context) {
+  constructor(context, opts = {}) {
     this.context = context;
+    // passive: ventana conectada al motor (solo muestra marcas y atiende el Inicio); motor: el proceso que trabaja
+    this.passive = !!opts.passive;
+    this.motor = !!opts.motor;
+    this.windowsId = opts.windowsId || '';
     this.view = null;
     this.process = null;
     this.state = 'idle';
@@ -80,7 +84,7 @@ class Arkon {
   get memoryFile() { return path.join(this.store, this.key + '.memory.md'); }
   get checkpoints() { return new Checkpoints(this.store, this.key, this.project); }
   persist() {
-    if (!this.project) return;
+    if (!this.project || this.passive) return;
     try {
       fs.mkdirSync(this.store, {recursive: true});
       fs.writeFileSync(this.file, JSON.stringify({project: this.project, messages: this.messages.slice(-150), pending: this.pending, contextText: this.contextText, running: this.busy && this.currentTask ? {text: this.currentTask, at: this.startedAt || Date.now()} : null}, null, 1), {mode: 0o600});
@@ -117,11 +121,11 @@ class Arkon {
       this.refreshGit();
     }
     this.paused = false;
-    try { this.fixStaleParallel(); } catch {}
+    if (!this.passive) { try { this.fixStaleParallel(); } catch {} }
     this.state = this.pending ? 'awaiting' : 'idle';
     this.refreshMarks();
     this.push();
-    try { this.runPendingStart(); } catch {}
+    if (!this.passive) { try { this.runPendingStart(); } catch {} }
   }
   /** Carga la conversación actual del proyecto (mensajes, plan pendiente y contexto). */
   loadConversation() {
@@ -255,6 +259,11 @@ class Arkon {
       view.webview.onDidReceiveMessage(m => { void this.handle(m); })
     ];
     view.onDidDispose(() => { if (this.view === view) this.view = null; subs.forEach(d => d.dispose()); });
+    this.onViewOpened();
+  }
+  openSetup() { this.activeView = 'skills'; return this.runSetup(true); }
+  /** El panel del chat se abrió: bienvenida la primera vez; después, revisar qué IAs hay instaladas. */
+  onViewOpened() {
     if (!this.context.globalState.get('arkon.setupShown')) setTimeout(() => this.context.globalState.get('arkon.welcomeDone') ? this.runSetup(false) : this.welcomeStart(), 600);
     else setTimeout(() => this.detectAgents().catch(() => {}), 800);
   }
@@ -263,6 +272,7 @@ class Arkon {
     try { Promise.resolve(this.view.webview.postMessage(msg)).catch(() => {}); } catch { this.view = null; }
   }
   push() {
+    if (this.passive) { if (this.windowTick) this.windowTick(); return; } // el estado del chat lo manda el motor
     this.watchForNotify();
     if (this.windowTick) this.windowTick();
     const usage = this.usageToday();
@@ -273,8 +283,8 @@ class Arkon {
       type: 'snapshot', version: VERSION, nativeVoice: this.nativeVoice, projectInWindow: this.projectInWindow, inArkonEditor: isArkonEditor(),
       project: this.online ? this.online.repo : this.project ? path.basename(this.project) : '', projectPath: this.project,
       github: this.githubSnapshot(),
-      messages: this.withImageUris(this.messages), pending: this.pending, state: this.state, paused: this.paused,
-      contextSize: this.contextText.length, startedAt: this.startedAt, progress: this.progress,
+      messages: this.withImageUris(this.messages), pending: this.pending, state: this.state, paused: this.paused, task: this.busy || this.state === 'awaiting' ? String(this.currentTask || '').slice(0, 300) : '', motor: !!this.motor,
+      contextSize: this.contextText.length, startedAt: this.startedAt, progress: this.progress, live: this.busy && this.live ? this.live.recent(10) : [], canSteer: this.state === 'running' && !!this.codexProc,
       flowMode: this.flowMode, accessMode: this.accessMode, view: this.activeView,
       claudeModel: cfg().get('claudeModel', 'sonnet'), claudeReadFiles: cfg().get('claudeReadFiles', false),
       usage: {tokens: usage.tokens, cost: usage.cost, plans: usage.plans, label: compactNumber(usage.tokens)},
@@ -299,6 +309,14 @@ class Arkon {
       ...(this.activeView === 'skills' ? {...this.connectSnapshot(), models: {...this.modelsSnapshot(), machine: this.localSnapshot()}} : {commands: this.customCommands().map(c => ({name: c.name, description: c.description, source: c.source}))}),
       helpersAllowed: this.helpersAllowed, smallAgent: cfg().get('smallTaskAgent', 'auto'), smallResolved: this.agentFor('smallTaskAgent'), planAgent: cfg().get('planExecutor', 'codex'), questionAgent: cfg().get('questionAgent', 'codex')
     });
+  }
+  /** Ventana conectada al motor: copia lo que el motor muestra, para las marcas en el código y el Inicio. */
+  mirror(s) {
+    this.messages = Array.isArray(s.messages) ? s.messages : this.messages;
+    this.state = s.state || 'idle'; this.pending = s.pending || null; this.progress = s.progress || ''; this.currentTask = s.task || '';
+    const sig = this.messages.filter(m => m.role === 'changes').map(m => m.id + ':' + m.status + ':' + (m.reverted || []).length + ':' + (m.accepted || []).length + ':' + JSON.stringify(m.acceptedHunks || {}).length).join('|');
+    if (sig !== this._mirrorSig) { this._mirrorSig = sig; this.refreshMarks(); }
+    if (this.windowTick) this.windowTick();
   }
   imageUri(p) {
     try { return this.view ? this.view.webview.asWebviewUri(vscode.Uri.file(p)).toString() : ''; } catch { return ''; }
@@ -371,6 +389,7 @@ class Arkon {
           await this.task(text);
           break;
         }
+        case 'steer': await this.steer(m.text); break;
         case 'queueRemove': this.queue = this.queue.filter(q => q.id !== m.id); this.push(); break;
         case 'queueClear': this.queue = []; this.queuePaused = false; this.push(); break;
         case 'queueResume': this.queuePaused = false; this.push(); break;
@@ -431,7 +450,7 @@ class Arkon {
         case 'designFix': await this.designFix(String(m.msgId || '')); break;
         case 'designSetup': await this.designSetup(); break;
         case 'setLocalLight': await this.setLocalLight(!!m.value); break;
-        case 'openHome': await this.openHome(false); break;
+        case 'openHome': await this.goHome(); break;
         case 'localBench': await this.localBench(); break;
         case 'setLocalVision': await cfg().update('localVisionModel', String(m.value || ''), vscode.ConfigurationTarget.Global); this.push(); break;
         case 'setLocalUse': await this.setLocalUse(String(m.value || '')); break;

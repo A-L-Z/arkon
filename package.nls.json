@@ -148,5 +148,6 @@
   "config.localUse.small": "Also for simple tasks (saves tokens)",
   "config.localUse.off": "Never (except in private mode)",
   "config.localVisionModel": "Local vision model (e.g. moondream) that describes screenshots for the local AI. Empty = no vision.",
-  "config.localVisualRetries": "Visual fix rounds for the local AI using what the Eyes detect."
+  "config.localVisualRetries": "Visual fix rounds for the local AI using what the Eyes detect.",
+  "config.backgroundEngine": "Each project's tasks run in a separate process (engine) that keeps working even if you close the project or the editor, so you can switch projects from Home without stopping them."
 }

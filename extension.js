@@ -89,6 +89,7 @@ function activate(context) {
   // Autocompletado con Tab (modelo local) y edición en línea
   const editorFx = require('./src/editor');
   try { editorFx.createAutocomplete(context); } catch {}
+  try { editorFx.createNextEdit(context); } catch {}
   cmd('arkon.inlineEdit', () => editorFx.inlineEdit(provider));
   cmd('arkon.reviewPR', () => P().reviewPR(''));
   cmd('arkon.openMap', () => P().openMap());
@@ -104,6 +105,8 @@ function activate(context) {
   cmd('arkon.design', () => P().designSetup());
   cmd('arkon.reportIssue', () => P().reportIssue(''));
   cmd('arkon.automations', () => P().autoSetup());
+  cmd('arkon.addAgent', () => P().acpAdd());
+  cmd('arkon.remote', () => require('./src/remote').openRemote());
   cmd('arkon.spec', () => P().specPick());
   // Actualizaciones y donaciones
   try { require('./src/updater').activateUpdater(context); } catch {}

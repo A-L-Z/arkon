@@ -156,5 +156,8 @@
   "cmd.automations": "Automatizaciones del proyecto",
   "cmd.spec": "Especificaciones del proyecto",
   "config.automationPollMs": "Cada cuánto revisa GitHub para las automatizaciones (issues con etiqueta y fallos de Actions), en milisegundos.",
-  "config.nestedSubtasks": "Subagentes: una subtarea grande que toca varios archivos se divide otra vez en partes que se hacen en paralelo (un nivel más)."
+  "config.nestedSubtasks": "Subagentes: una subtarea grande que toca varios archivos se divide otra vez en partes que se hacen en paralelo (un nivel más).",
+  "cmd.addAgent": "Agregar un agente (ACP)",
+  "config.nextEdit": "Predicción de la siguiente edición: si cambias un nombre, Arkon te propone el mismo cambio en la siguiente aparición y lo aceptas con Tab (al instante, sin IA y sin internet).",
+  "cmd.remote": "Trabajar en un servidor (SSH)"
 }

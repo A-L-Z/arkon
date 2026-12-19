@@ -395,6 +395,14 @@ class Arkon {
         case 'specRun': if (!this.busy) await this.specRun(String(m.spec || '')); break;
         case 'specOpen': await this.specOpen(String(m.spec || ''), String(m.which || '')); break;
         case 'specCancel': this.specCancel(String(m.spec || '')); this.save(); break;
+        case 'acpAdd': await this.acpAdd(); break;
+        case 'prOpen': await this.prOpen(Number(m.number)); break;
+        case 'prAi': await this.prAiReview(String(m.msgId || '')); break;
+        case 'prToggle': this.prDraftToggle(String(m.msgId || ''), String(m.id || '')); break;
+        case 'prPublish': await this.prPublish(String(m.msgId || ''), String(m.event || 'comment')); break;
+        case 'prReply': await this.prReply(String(m.msgId || ''), Number(m.id)); break;
+        case 'prFix': await this.prFixComment(String(m.msgId || ''), String(m.id || '')); break;
+        case 'prLocal': await this.reviewPR('local', true); break;
         case 'autoSetup': await this.autoSetup(); break;
         case 'openUrl': { const u = String(m.url || ''); if (/^https:\/\/(github\.com|[\w.-]+\.github\.com)\//.test(u)) await vscode.env.openExternal(vscode.Uri.parse(u)); break; }
         case 'reportIssue': await this.reportIssue(m.msgId ? String(m.msgId) : ''); break;
@@ -614,7 +622,7 @@ class Arkon {
 
 }
 
-const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models', 'parallel', 'search', 'map', 'ship', 'local', 'shield', 'github', 'home', 'report', 'spec', 'automations'];
+const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models', 'parallel', 'search', 'map', 'ship', 'local', 'shield', 'github', 'home', 'report', 'spec', 'automations', 'prs', 'acpui'];
 for (const name of FEATURES) {
   const Feature = require('./features/' + name);
   for (const [key, d] of Object.entries(Object.getOwnPropertyDescriptors(Feature.prototype))) {

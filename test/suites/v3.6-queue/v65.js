@@ -1,0 +1,51 @@
+// 6.3: predicción de la siguiente edición en el editor (Tab acepta, se encadena, Esc la quita).
+const Module=require('module');const path=require('path');
+process.env.NODE_PATH=path.join(__dirname,'mock/node_modules');Module._initPaths();
+const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+ const vscode=require('vscode');
+ vscode.Position=class{constructor(l,c){this.line=l;this.character=c}};
+ vscode.Range=class{constructor(a,b,c,d){this.start=new vscode.Position(a,b);this.end=new vscode.Position(c,d)}};
+ vscode.Selection=class extends vscode.Range{constructor(a,b){super(a.line,a.character,b.line,b.character);this.active=b}};
+ vscode.TextEditorRevealType={InCenterIfOutsideViewport:2};
+ Object.assign(vscode._conf,{nextEditDelay:10});
+ const cmds={};vscode.commands.registerCommand=(id,f)=>{cmds[id]=f;return{dispose(){}}};
+ const ctxVals={};const ex=vscode.commands.executeCommand;vscode.commands.executeCommand=async(id,...a)=>{if(id==='setContext'){ctxVals[a[0]]=a[1];return}return ex(id,...a)};
+ vscode.window.createTextEditorDecorationType=o=>({o,dispose(){}});
+ const listeners=[];vscode.workspace.onDidChangeTextDocument=f=>{listeners.push(f);return{dispose(){}}};
+ vscode.window.onDidChangeActiveTextEditor=()=>({dispose(){}});
+ let text='let total = 0;\nfor (const p of lista) total += p;\nconsole.log(total, totales);\n';
+ const doc={uri:{scheme:'file',fsPath:'/p/a.js',toString:()=>'file:///p/a.js'},fileName:'/p/a.js',version:1,get lineCount(){return text.split('\n').length},getText:r=>{if(!r)return text;const L=text.split('\n');return L[r.start.line].slice(r.start.character,r.end.character)},lineAt:n=>({text:text.split('\n')[n]})};
+ const decos=[];
+ const replace=(r,s)=>{const L=text.split('\n');const l=L[r.start.line];L[r.start.line]=l.slice(0,r.start.character)+s+l.slice(r.end.character);text=L.join('\n');doc.version++;
+   for(const f of listeners)f({document:doc,contentChanges:[{range:r,text:s}]})};
+ const ed={document:doc,selection:null,setDecorations:(d,list)=>decos.push({d,list}),revealRange(){},edit:async cb=>{cb({replace});return true}};
+ vscode.window.activeTextEditor=ed;vscode.window.visibleTextEditors=[ed];
+ const ctx={subscriptions:[]};
+ const {createNextEdit}=require(process.env.ARKON_ROOT+'/src/editor.js');
+ const ne=createNextEdit(ctx);
+ // El usuario cambia «total» por «subtotal» en la primera línea (letra por letra)
+ replace(new vscode.Range(0,4,0,4),'s');replace(new vscode.Range(0,5,0,5),'u');replace(new vscode.Range(0,6,0,6),'b');
+ await sleep(60);
+ ok(ne.pending&&ne.pending.line===1&&ne.pending.from==='total'&&ne.pending.to==='subtotal','después de renombrar, propone el mismo cambio en la siguiente aparición');
+ ok(ctxVals['arkon.nextEdit']===true,'y activa Tab para aceptarlo');
+ const lastDeco=decos.filter(x=>x.list.length&&x.list[0].renderOptions).pop();
+ ok(lastDeco&&/Tab {2}total → subtotal/.test(lastDeco.list[0].renderOptions.after.contentText),'se ve la sugerencia en la línea');
+ await cmds['arkon.nextEditAccept']();
+ ok(text.split('\n')[1]==='for (const p of lista) subtotal += p;','Tab aplica el cambio');
+ ok(ne.pending&&ne.pending.line===2&&ne.pending.col===12,'y propone el siguiente (encadenado), sin tocar «totales»');
+ await cmds['arkon.nextEditAccept']();
+ ok(text.split('\n')[2]==='console.log(subtotal, totales);','Tab otra vez');
+ ok(!ne.pending&&ctxVals['arkon.nextEdit']===false,'cuando ya no hay más, se quita');
+ // Esc
+ replace(new vscode.Range(2,12,2,20),'suma');
+ await sleep(60);
+ ok(ne.pending&&ne.pending.from==='subtotal','un nuevo cambio de nombre se detecta');
+ await cmds['arkon.nextEditDismiss']();
+ ok(!ne.pending,'Esc quita la sugerencia');
+ vscode._conf.nextEdit='off';
+ replace(new vscode.Range(0,4,0,12),'monto');await sleep(60);
+ ok(!ne.pending,'se puede apagar en Ajustes');
+ setTimeout(()=>process.exit(),50);
+})();

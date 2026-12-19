@@ -1,0 +1,45 @@
+#!/usr/bin/env node
+// Agente ACP falso para las pruebas: pide leer, permiso, escribir y prueba salirse del proyecto.
+const fs = require('fs');
+const log = s => fs.appendFileSync('/tmp/t7_acp_log', s + '\n');
+let buf = '', seq = 100;
+const send = o => process.stdout.write(JSON.stringify({jsonrpc: '2.0', ...o}) + '\n');
+const waiting = new Map();
+const ask = (method, params) => new Promise(r => { const id = ++seq; waiting.set(id, r); send({id, method, params}); });
+process.stdin.on('data', d => {
+  buf += d;
+  let i;
+  while ((i = buf.indexOf('\n')) >= 0) {
+    const line = buf.slice(0, i); buf = buf.slice(i + 1);
+    if (!line.trim()) continue;
+    const m = JSON.parse(line);
+    if (m.id !== undefined && waiting.has(m.id)) { const r = waiting.get(m.id); waiting.delete(m.id); r(m); continue; }
+    handle(m);
+  }
+});
+async function handle(m) {
+  if (m.method === 'initialize') { log('init ' + JSON.stringify(m.params.clientCapabilities)); return send({id: m.id, result: {protocolVersion: 1, agentCapabilities: {}, authMethods: []}}); }
+  if (m.method === 'session/new') { log('cwd ' + m.params.cwd); return send({id: m.id, result: {sessionId: 's1'}}); }
+  if (m.method === 'session/prompt') {
+    const text = m.params.prompt[0].text;
+    log('prompt ' + (/TAREA:/.test(text) ? 'con tarea' : 'sin tarea'));
+    send({method: 'session/update', params: {sessionId: 's1', update: {sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Leer app', kind: 'read', status: 'pending', locations: [{path: process.cwd() + '/src/app.js'}]}}});
+    const rd = await ask('fs/read_text_file', {sessionId: 's1', path: process.cwd() + '/src/app.js'});
+    log('read ' + (rd.result && /const A/.test(rd.result.content) ? 'ok' : 'mal'));
+    send({method: 'session/update', params: {sessionId: 's1', update: {sessionUpdate: 'tool_call_update', toolCallId: 't1', status: 'completed'}}});
+    const perm = await ask('session/request_permission', {sessionId: 's1', toolCall: {toolCallId: 't2', title: 'Escribir', kind: 'edit'}, options: [{optionId: 'ok', name: 'Permitir', kind: 'allow_once'}, {optionId: 'no', name: 'No', kind: 'reject_once'}]});
+    log('perm-edit ' + perm.result.outcome.optionId);
+    const permX = await ask('session/request_permission', {sessionId: 's1', toolCall: {toolCallId: 't3', title: 'rm -rf', kind: 'execute'}, options: [{optionId: 'ok', name: 'Permitir', kind: 'allow_once'}, {optionId: 'no', name: 'No', kind: 'reject_once'}]});
+    log('perm-exec ' + permX.result.outcome.optionId);
+    const w = await ask('fs/write_text_file', {sessionId: 's1', path: process.cwd() + '/src/acp.js', content: '// hecho por ACP\n'});
+    log('write ' + (w.error ? 'error' : 'ok'));
+    const out = await ask('fs/write_text_file', {sessionId: 's1', path: process.cwd() + '/../fuera-acp.txt', content: 'x'});
+    log('write-fuera ' + (out.error ? 'bloqueado' : 'PERMITIDO'));
+    const env = await ask('fs/read_text_file', {sessionId: 's1', path: process.cwd() + '/.env'});
+    log('read-env ' + (env.error ? 'bloqueado' : 'PERMITIDO'));
+    send({method: 'session/update', params: {sessionId: 's1', update: {sessionUpdate: 'agent_message_chunk', content: {type: 'text', text: '**Hecho** desde '}}}});
+    send({method: 'session/update', params: {sessionId: 's1', update: {sessionUpdate: 'agent_message_chunk', content: {type: 'text', text: 'ACP'}}}});
+    return send({id: m.id, result: {stopReason: 'end_turn'}});
+  }
+  if (m.id !== undefined) send({id: m.id, error: {code: -32601, message: 'no'}});
+}

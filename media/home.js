@@ -6,14 +6,14 @@
 
   const T = {
     es: {ask: '¿En qué proyecto vamos a trabajar hoy?', search: 'Buscar proyecto…', local: 'En tu computadora', gh: 'En GitHub', open: 'Abrir', online: 'Abrir en línea', clone: 'Clonar',
-      openFolder: 'Abrir carpeta', newProject: 'Nuevo proyecto', newRepo: 'Nuevo repositorio', all: 'Todos', mine: 'Míos', priv: 'Privado', ro: 'Solo lectura', archived: 'Archivado',
+      openFolder: 'Abrir carpeta', newProject: 'Nuevo proyecto', newRepo: 'Nuevo repositorio', remote: 'Servidor (SSH)', all: 'Todos', mine: 'Míos', priv: 'Privado', ro: 'Solo lectura', archived: 'Archivado',
       onDisk: 'En tu computadora', none: 'Todavía no hay proyectos aquí.', noMatch: 'Nada coincide con la búsqueda.', connect: 'Conecta GitHub para ver aquí todos tus repositorios y los de tus organizaciones.',
       withGh: 'Con GitHub CLI', withPat: 'Con un token', loading: 'Cargando tus repositorios…', today: 'hoy', yesterday: 'ayer', days: d => 'hace ' + d + ' días', months: m => 'hace ' + m + (m === 1 ? ' mes' : ' meses'), years: y => 'hace ' + y + (y === 1 ? ' año' : ' años'),
       hint: 'Escribe para buscar · Enter abre el primero', more: n => 'y ' + n + ' más: usa la búsqueda',
       openNow: 'Activos ahora', go: 'Ir', thisWin: 'Esta ventana', working: 'Trabajando', planReady: 'Plan listo para aprobar', needsHelp: 'Necesita tu ayuda', ready: 'Listo', newWin: 'Se abre en otra ventana: este proyecto sigue trabajando',
       background: 'En segundo plano', otherWin: 'En otra ventana', needsAnswer: 'Necesita tu respuesta', finished: 'Terminó', finishedErr: 'Terminó con problemas'},
     en: {ask: 'Which project are we working on today?', search: 'Search projects…', local: 'On your computer', gh: 'On GitHub', open: 'Open', online: 'Open online', clone: 'Clone',
-      openFolder: 'Open folder', newProject: 'New project', newRepo: 'New repository', all: 'All', mine: 'Mine', priv: 'Private', ro: 'Read-only', archived: 'Archived',
+      openFolder: 'Open folder', newProject: 'New project', newRepo: 'New repository', remote: 'Server (SSH)', all: 'All', mine: 'Mine', priv: 'Private', ro: 'Read-only', archived: 'Archived',
       onDisk: 'On your computer', none: 'No projects here yet.', noMatch: 'Nothing matches the search.', connect: 'Connect GitHub to see all your repositories and your organizations\' here.',
       withGh: 'With GitHub CLI', withPat: 'With a token', loading: 'Loading your repositories…', today: 'today', yesterday: 'yesterday', days: d => d + ' days ago', months: m => m + (m === 1 ? ' month ago' : ' months ago'), years: y => y + (y === 1 ? ' year ago' : ' years ago'),
       hint: 'Type to search · Enter opens the first one', more: n => n + ' more: use search',
@@ -80,6 +80,7 @@
     const acts = el('div', 'acts');
     acts.append(btn(l.openFolder, 'act', () => vscode.postMessage({type: 'openFolder'})), btn(l.newProject, 'act', () => vscode.postMessage({type: 'newProject'})));
     if (data.signedIn) acts.append(btn(l.newRepo, 'act', () => vscode.postMessage({type: 'newRepo'})));
+    acts.append(btn(l.remote, 'act', () => vscode.postMessage({type: 'remote'})));
     bar.append(acts);
     app.append(bar);
 

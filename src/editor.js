@@ -97,6 +97,77 @@ function createAutocomplete(context) {
   return {provider, refresh};
 }
 
+// ---------- predicción de la siguiente edición ----------
+/** Después de un cambio, propone el siguiente (mismo cambio de nombre más abajo) y se acepta con Tab. */
+function createNextEdit(context) {
+  const ne = require('../lib/nextedit');
+  const deco = vscode.window.createTextEditorDecorationType({after: {color: new vscode.ThemeColor('editorCodeLens.foreground'), margin: '0 0 0 2em'}, isWholeLine: false});
+  const hit = vscode.window.createTextEditorDecorationType({backgroundColor: new vscode.ThemeColor('editor.wordHighlightStrongBackground'), borderRadius: '2px'});
+  context.subscriptions.push(deco, hit);
+  const snaps = new Map(); // uri → líneas antes del último cambio
+  let burst = null;        // {uri, line, before}
+  let timer = null, pending = null, applying = false;
+  const on = () => cfg().get('nextEdit', 'on') !== 'off';
+  const setCtx = v => Promise.resolve(vscode.commands.executeCommand('setContext', 'arkon.nextEdit', v)).catch(() => {});
+  const clear = () => {
+    pending = null; setCtx(false);
+    for (const ed of vscode.window.visibleTextEditors || []) { try { ed.setDecorations(deco, []); ed.setDecorations(hit, []); } catch {} }
+  };
+  const show = (ed, p) => {
+    pending = {...p, uri: ed.document.uri.toString(), version: ed.document.version};
+    const r = new vscode.Range(p.line, p.col, p.line, p.col + p.from.length);
+    ed.setDecorations(hit, [r]);
+    ed.setDecorations(deco, [{range: new vscode.Range(p.line, 100000, p.line, 100000), renderOptions: {after: {contentText: '⇥ Tab  ' + p.from + ' → ' + p.to}}}]);
+    setCtx(true);
+  };
+  const okDoc = doc => { try { return !!(doc && doc.uri && doc.uri.scheme === 'file' && !isSecretFile(path.basename(doc.fileName || doc.uri.fsPath || '')) && doc.lineCount < 50000 && typeof doc.getText === 'function'); } catch { return false; } };
+  const remember = doc => { try { snaps.set(doc.uri.toString(), doc.getText().split('\n')); } catch {} };
+  const predict = (ed, line, change) => {
+    const p = ne.nextRename(ed.document.getText().split('\n'), line, change);
+    if (p && !(p.line === line && ed.selection && ed.selection.active.line === line && Math.abs(ed.selection.active.character - p.col) < 1)) show(ed, p); else clear();
+  };
+  if (vscode.window.onDidChangeActiveTextEditor) context.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(ed => { clear(); burst = null; if (ed && okDoc(ed.document)) remember(ed.document); }));
+  if (vscode.window.activeTextEditor && okDoc(vscode.window.activeTextEditor.document)) remember(vscode.window.activeTextEditor.document);
+  context.subscriptions.push(vscode.workspace.onDidChangeTextDocument(e => { try { onChange(e); } catch {} }));
+  function onChange(e) {
+    const doc = e.document;
+    if (applying || !on() || !okDoc(doc) || !e.contentChanges || !e.contentChanges.length) { if (okDoc(doc)) remember(doc); return; }
+    const key = doc.uri.toString();
+    const prev = snaps.get(key);
+    const ch = e.contentChanges[0];
+    const single = e.contentChanges.length === 1 && ch.range.start.line === ch.range.end.line && !/\n/.test(ch.text);
+    if (pending && pending.uri === key) clear();
+    if (!single || !prev) { burst = null; remember(doc); return; }
+    const line = ch.range.start.line;
+    if (!burst || burst.uri !== key || burst.line !== line) burst = {uri: key, line, before: prev[line] || ''};
+    remember(doc);
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const ed = vscode.window.activeTextEditor;
+      if (!ed || ed.document.uri.toString() !== key || !burst) return;
+      const change = ne.wordChange(burst.before, ed.document.lineAt(burst.line).text);
+      if (change) predict(ed, burst.line, change);
+    }, Number(cfg().get('nextEditDelay', 500)));
+  }
+  context.subscriptions.push(vscode.commands.registerCommand('arkon.nextEditAccept', async () => {
+    const ed = vscode.window.activeTextEditor;
+    if (!pending || !ed || ed.document.uri.toString() !== pending.uri) { clear(); return vscode.commands.executeCommand('tab'); }
+    const p = pending;
+    const r = new vscode.Range(p.line, p.col, p.line, p.col + p.from.length);
+    if (ed.document.getText(r) !== p.from) { clear(); return; }
+    applying = true;
+    try { await ed.edit(b => b.replace(r, p.to)); } finally { applying = false; }
+    remember(ed.document);
+    const pos = new vscode.Position(p.line, p.col + p.to.length);
+    ed.selection = new vscode.Selection(pos, pos);
+    ed.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+    // Encadena: la siguiente aparición del mismo nombre
+    predict(ed, p.line, {from: p.from, to: p.to});
+  }));
+  context.subscriptions.push(vscode.commands.registerCommand('arkon.nextEditDismiss', () => clear()));
+  return {clear, get pending() { return pending; }};
+}
+
 // ---------- edición en línea ----------
 const INLINE_SYSTEM = 'Eres un editor de código. Recibes un fragmento y una instrucción. Devuelve SOLO el fragmento reescrito, completo, ' +
   'con la misma indentación y sin explicaciones ni bloques ```. Si la instrucción pide código nuevo y el fragmento está vacío, escribe solo ese código.';
@@ -146,4 +217,4 @@ async function inlineEdit(arkon) {
   if (choice === 'Deshacer') await ed.edit(b => b.replace(changed, original));
 }
 
-module.exports = {createAutocomplete, inlineEdit, cleanSuggestion, pickCompletionModel, stripFences};
+module.exports = {createAutocomplete, createNextEdit, inlineEdit, cleanSuggestion, pickCompletionModel, stripFences};

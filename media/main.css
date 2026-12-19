@@ -601,3 +601,22 @@ mark.hit.cur { background: var(--vscode-editor-findMatchBackground, rgba(255,160
 .sub-kids { list-style: none; margin: 4px 0 0; padding: 0 0 0 10px; border-left: 1px solid var(--border); font-size: 11px; display: grid; gap: 2px; }
 .sub-kids li { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; color: var(--muted); }
 .sub-kids li.running, .sub-kids li.done { color: var(--fg); }
+
+/* Pull requests */
+.prfiles { display: grid; }
+.prfile { border-top: 1px solid var(--border); }
+.prfile summary { display: flex; gap: 8px; align-items: center; padding: 5px 12px; cursor: pointer; font-size: 12px; list-style: none; }
+.prfile summary::-webkit-details-marker { display: none; }
+.prfile summary .fpath { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+.prdiff { font-family: var(--mono); font-size: 11px; overflow-x: auto; padding-bottom: 4px; }
+.pl { display: grid; grid-template-columns: 38px 1fr; white-space: pre; }
+.pl .pn { color: var(--muted); text-align: right; padding-right: 8px; user-select: none; }
+.pl.add { background: var(--vscode-diffEditor-insertedLineBackground, rgba(80,160,80,.12)); }
+.pl.del { background: var(--vscode-diffEditor-removedLineBackground, rgba(200,80,80,.12)); }
+.pl.hunk { color: var(--muted); }
+.prc { margin: 4px 10px 6px 38px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; font-family: var(--vscode-font-family, inherit); font-size: 12px; white-space: normal; }
+.prc.draft { border-style: dashed; }
+.prc.off { opacity: .5; }
+.prc.reply { margin-left: 54px; }
+.prc-top { display: flex; align-items: center; gap: 6px; color: var(--muted); margin-bottom: 2px; }
+.prc-tools { margin-left: auto; display: flex; gap: 2px; }

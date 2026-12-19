@@ -210,6 +210,12 @@ class GitFeature {
     if (!this.project) { this.notice('Selecciona un proyecto primero.'); return; }
     if (this.state !== 'idle') { this.notice('Espera a que termine la tarea en curso.'); return; }
     const num = /^#?(\d{1,7})$/.exec(String(arg || '').trim());
+    // Con GitHub conectado: lista de PRs o el PR con su diff, comentarios en línea y revisión con IA
+    if (!/^(local|rama|mi rama)$/i.test(String(arg || '').trim()) && this.prRepo && await this.prRepo().catch(() => null)) {
+      if (!fromChat) this.add('user', '/pr ' + (arg || '').trim());
+      if (num) await this.prOpen(+num[1]); else await this.prList();
+      return;
+    }
     let diff = '', label = '';
     try {
       if (num) {

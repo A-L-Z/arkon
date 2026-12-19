@@ -11,6 +11,13 @@ r={"hallazgos":[{"archivo":"src/rutas/creditos.js","linea":4,"gravedad":"alta","
 print(json.dumps({"type":"result","is_error":False,"result":json.dumps(r,ensure_ascii=False),"usage":{"input_tokens":3000,"output_tokens":200}}))
 PY
 exit 0; fi
+if echo "$in" | grep -q "PULL REQUEST #"; then
+python3 - <<'PY'
+import json
+r={"resumen":"Hay una entrada del usuario sin validar.","veredicto":"cambios","comentarios":[{"archivo":"src/app.js","linea":3,"gravedad":"alta","comentario":"req.query.id se usa sin validar","sugerencia":"const clave = Number(req.query.id);"},{"archivo":"src/otro.js","linea":40,"gravedad":"baja","comentario":"inventado fuera del diff"}]}
+print(json.dumps({"type":"result","is_error":False,"result":json.dumps(r,ensure_ascii=False),"usage":{"input_tokens":900,"output_tokens":120}}))
+PY
+exit 0; fi
 if echo "$in" | grep -q "CAMBIOS QUE PIDE EL USUARIO"; then
 python3 - <<'PY'
 import json

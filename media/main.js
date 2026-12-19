@@ -616,7 +616,7 @@
   }
 
   // ---------- piezas comunes ----------
-  const AUTHORS = {answer: 'Codex', user: 'Tú', plan: 'Claude', result: 'Codex', system: 'Arkon', changes: 'Cambios', git: 'Git', verify: 'Verificación', setup: 'Configuración', identity: 'Git', spec: 'Claude', auto: 'Arkon'};
+  const AUTHORS = {answer: 'Codex', user: 'Tú', plan: 'Claude', result: 'Codex', system: 'Arkon', changes: 'Cambios', git: 'Git', verify: 'Verificación', setup: 'Configuración', identity: 'Git', spec: 'Claude', auto: 'Arkon', prs: 'GitHub', pr: 'GitHub'};
   function timeOf(m) {
     try { return m.at ? new Date(m.at).toLocaleTimeString('es', {hour: '2-digit', minute: '2-digit'}) : ''; } catch (e) { return ''; }
   }
@@ -714,6 +714,87 @@
     rf.append(button('Cancelar', 'btn ghost', () => { revision.open = false; rv.classList.remove('open'); }), button('Solicitar nuevo plan', 'btn primary', sendRev));
     rv.append(area, rf);
     c.append(foot, rv);
+  }
+
+  // ---------- pull requests ----------
+  function prsCard(m) {
+    const c = el('div', 'card prs');
+    const h = el('div', 'card-head'); h.append(el('span', 'card-title', 'Pull requests abiertos'), el('span', 'card-meta', m.repo || '')); c.append(h);
+    const list = el('div', 'filelist');
+    if (!(m.prs || []).length) list.append(el('div', 'empty', 'No hay pull requests abiertos.'));
+    for (const p of m.prs || []) {
+      const row = el('div', 'frow');
+      const info = el('span', 'fpath', '#' + p.number + ' ' + p.title);
+      row.append(info, el('span', 'card-meta', (p.user || '') + ' · ' + (p.head || '') + ' → ' + (p.base || '') + (p.draft ? ' · borrador' : '')), toolBtn(null, 'Revisar', () => post('prOpen', {number: p.number})));
+      list.append(row);
+    }
+    c.append(list);
+    const foot = el('div', 'card-foot'); foot.append(button('Revisar mi rama (sin PR)', 'btn ghost', () => post('prLocal'))); c.append(foot);
+    return c;
+  }
+  const prOpenFiles = new Set();
+  function prCard(m) {
+    const c = el('div', 'card pr');
+    const h = el('div', 'card-head');
+    h.append(el('span', 'card-title', '#' + m.number + ' ' + m.title), el('span', 'card-meta', (m.user || '') + ' · ' + m.head + ' → ' + m.base));
+    h.append(toolBtn('external', '', () => post('openUrl', {url: m.url}), 'Abrir en GitHub'));
+    c.append(h);
+    const byLine = {};
+    const addC = (x, draft) => { const k = x.path + ':' + x.line; (byLine[k] = byLine[k] || []).push({...x, draft}); };
+    for (const x of m.comments || []) addC(x, false);
+    if (m.draft) for (const x of m.draft.comments) addC(x, true);
+    const files = el('div', 'prfiles');
+    for (const f of m.files || []) {
+      const key = m.id + ':' + f.path;
+      const n = (m.comments || []).filter(x => x.path === f.path).length + (m.draft ? m.draft.comments.filter(x => x.path === f.path).length : 0);
+      const det = el('details', 'prfile');
+      if (prOpenFiles.has(key) || n) det.open = true;
+      det.addEventListener('toggle', () => { if (det.open) prOpenFiles.add(key); else prOpenFiles.delete(key); });
+      const sum = el('summary');
+      sum.append(el('span', 'fpath', f.path), el('span', 'stats', '+' + (f.add || 0) + ' −' + (f.del || 0) + (n ? ' · ' + n + (n === 1 ? ' comentario' : ' comentarios') : '')));
+      det.append(sum);
+      const tbl = el('div', 'prdiff');
+      if (f.binary) tbl.append(el('div', 'empty', 'Archivo binario o demasiado grande.'));
+      for (const r of f.rows || []) {
+        const line = el('div', 'pl ' + r.t);
+        line.append(el('span', 'pn', r.n ? String(r.n) : ''), el('span', 'ps', (r.t === 'add' ? '+' : r.t === 'del' ? '−' : r.t === 'hunk' ? '' : ' ') + r.s));
+        tbl.append(line);
+        for (const x of (r.n ? byLine[f.path + ':' + r.n] || [] : [])) tbl.append(prComment(m, x));
+      }
+      if (f.cut) tbl.append(el('div', 'empty', 'El diff es muy largo; el resto está en GitHub.'));
+      det.append(tbl);
+      files.append(det);
+    }
+    c.append(files);
+    if (m.draft) {
+      const d = el('div', 'card-body');
+      d.append(el('p', null, 'Revisión de la IA: ' + (m.draft.summary || '')));
+      if (m.draft.general && m.draft.general.length) { const ul = el('ul'); for (const g of m.draft.general) ul.append(el('li', null, (g.path ? g.path + (g.line ? ':' + g.line : '') + ' — ' : '') + g.body.split('\n')[0])); d.append(ul); }
+      c.append(d);
+    }
+    const foot = el('div', 'card-foot');
+    if (m.published) foot.append(el('span', 'card-state', 'Revisión publicada' + (m.published.comments ? ' · ' + m.published.comments + ' comentarios' : '')));
+    if (!m.draft) { const b = button('Revisar con IA', 'btn primary', () => { b.disabled = true; post('prAi', {msgId: m.id}); }); b.disabled = isBusy(); foot.append(b); }
+    else {
+      const k = m.draft.comments.filter(x => x.keep).length;
+      foot.append(button('Publicar ' + k + (k === 1 ? ' comentario' : ' comentarios'), 'btn primary', () => post('prPublish', {msgId: m.id, event: 'comment'})),
+        button('Aprobar', 'btn', () => post('prPublish', {msgId: m.id, event: 'approve'})),
+        button('Pedir cambios', 'btn', () => post('prPublish', {msgId: m.id, event: 'changes'})));
+    }
+    c.append(foot);
+    return c;
+  }
+  function prComment(m, x) {
+    const box = el('div', 'prc' + (x.draft ? ' draft' + (x.keep ? '' : ' off') : '') + (x.reply ? ' reply' : ''));
+    const top = el('div', 'prc-top');
+    top.append(el('span', 'prc-who', x.draft ? 'IA · ' + (x.sev || '') : (x.user || '')));
+    const tools = el('span', 'prc-tools');
+    if (x.draft) tools.append(toolBtn(null, x.keep ? 'Quitar' : 'Incluir', () => post('prToggle', {msgId: m.id, id: x.id})));
+    else tools.append(toolBtn(null, 'Responder', () => post('prReply', {msgId: m.id, id: x.id})));
+    tools.append(toolBtn(null, 'Arreglar', () => post('prFix', {msgId: m.id, id: x.id}), m.mine ? 'Codex hace el cambio en tu rama' : 'Cambia a la rama del PR para arreglarlo'));
+    top.append(tools);
+    box.append(top, markdown(x.body).node);
+    return box;
   }
 
   // ---------- automatizaciones ----------
@@ -1875,6 +1956,7 @@
       button('Buscar actualizaciones', 'btn ghost', () => post('checkUpdates')),
       button('Reportar un problema', 'btn ghost', () => post('reportIssue')),
       button('Automatizaciones', 'btn ghost', () => post('autoSetup')),
+      button('Agregar agente (ACP)', 'btn ghost', () => post('acpAdd')),
       button('Todos los ajustes', 'btn ghost', () => post('openSettings')));
     tl.append(tt);
     tl.append(el('div', 'muted small', 'Arkon ' + (d.version || '')));
@@ -2086,6 +2168,10 @@
         const hh = head(m, 'Resultado'); hh.firstChild.textContent = who;
         wrap.append(hh, card(m, 'Resumen de ' + who, false));
         if (m.steps && m.steps.length) wrap.append(stepsDetails(m));
+      } else if (m.role === 'prs') {
+        wrap.append(head(m, 'Pull requests'), prsCard(m));
+      } else if (m.role === 'pr') {
+        wrap.append(head(m, 'Pull request'), prCard(m));
       } else if (m.role === 'auto') {
         wrap.append(head(m, m.title || 'Automatización'), autoCard(m));
       } else if (m.role === 'spec') {

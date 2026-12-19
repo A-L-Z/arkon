@@ -263,6 +263,7 @@ class HomeFeature {
         break;
       }
       case 'newProject': await this.newProject(); break;
+      case 'remote': await require('../remote').openRemote(); break;
       case 'newRepo': await this.githubNewRepo(); await this.homePush(); break;
       case 'signIn': await this.githubSignIn(String(m.method || 'gh')); await this.homePush(); break;
       case 'chat': await vscode.commands.executeCommand('workbench.view.extension.arkon'); break;

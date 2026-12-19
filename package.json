@@ -2,7 +2,7 @@
   "name": "duo-ai-local",
   "displayName": "Arkon",
   "description": "%description%",
-  "version": "6.2.0",
+  "version": "6.3.0",
   "publisher": "local-duo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -274,6 +274,16 @@
         "command": "arkon.spec",
         "title": "%cmd.spec%",
         "category": "Arkon"
+      },
+      {
+        "command": "arkon.addAgent",
+        "title": "%cmd.addAgent%",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.remote",
+        "title": "%cmd.remote%",
+        "category": "Arkon"
       }
     ],
     "configuration": {
@@ -462,6 +472,14 @@
               },
               "stdin": {
                 "type": "boolean"
+              },
+              "protocol": {
+                "type": "string",
+                "enum": [
+                  "cli",
+                  "acp"
+                ],
+                "description": "acp = el agente habla Agent Client Protocol (Arkon le sirve los archivos del proyecto)."
               }
             }
           },
@@ -938,6 +956,16 @@
           "default": true,
           "description": "%config.nestedSubtasks%",
           "scope": "application"
+        },
+        "duoAI.nextEdit": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off"
+          ],
+          "default": "on",
+          "description": "%config.nextEdit%",
+          "scope": "application"
         }
       }
     },
@@ -1042,6 +1070,16 @@
         "key": "ctrl+alt+k",
         "mac": "cmd+alt+k",
         "when": "editorTextFocus && !editorReadonly"
+      },
+      {
+        "command": "arkon.nextEditAccept",
+        "key": "tab",
+        "when": "arkon.nextEdit && editorTextFocus && !editorReadonly && !inlineSuggestionVisible && !suggestWidgetVisible && !inSnippetMode && !editorTabMovesFocus"
+      },
+      {
+        "command": "arkon.nextEditDismiss",
+        "key": "escape",
+        "when": "arkon.nextEdit && editorTextFocus && !suggestWidgetVisible"
       }
     ]
   },

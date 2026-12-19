@@ -4,6 +4,7 @@ const {vscode, lang, i18n, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE
   skillsLib, gitLib, router, redact, mentionsLib, serversLib, verifyLib, errorsLib, setupLib, commitMsg, agentsLib, docsLib, voiceLib, isArkonEditor} = require('../shared');
 const {LiveSteps} = require('../../lib/live');
 const autoreview = require('../../lib/autoreview');
+const acpLib = require('../../lib/acp');
 
 // Ejecución: Codex, reparto de subtareas entre agentes y verificación.
 class CodexFeature {
@@ -464,6 +465,16 @@ class CodexFeature {
     const agent = agentsLib.find(cfg(), agentId);
     if (!agent) return {result: '', error: new Error('Agente no configurado: ' + agentId)};
     const prompt = this.buildCodexPrompt(job).replace('Eres el implementador de Arkon.', 'Eres un agente implementador de Arkon. Haz el cambio directamente en los archivos.');
+    if (agent.kind === 'acp') {
+      // Agente con el protocolo estándar ACP: Arkon le sirve los archivos del proyecto y ve sus pasos en vivo
+      const live = this.live || (this.live = new LiveSteps());
+      let child = null;
+      const r = await acpLib.run({command: agent.command, args: agent.args, cwd: job.cwd || this.project, prompt, env: buildEnv(), timeout: cfg().get('codexTimeoutMinutes', 30) * 60000,
+        allowExecute: this.helpersAllowed, onSpawn: ch => { child = ch; this.procs.add(ch); }, onStep: st => { live.add(st); this.livePost(); }});
+      if (child) this.procs.delete(child);
+      if (token !== this.runId) return {result: '', error: null};
+      return {result: String(r.text || '').trim(), error: r.error || null};
+    }
     const run = agentsLib.plan(agent, {prompt, cwd: this.project, images: job.images, resumeId: null});
     try {
       const memoKey = 'arkon.agentVariant.' + agent.id;

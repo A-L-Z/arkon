@@ -1,0 +1,27 @@
+name: Algo no funciona
+description: Un error o algo que se comporta mal en Arkon
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por reportarlo. Lo más rápido: en Arkon ve a **Ajustes › Reportar un problema** (o el botón *Reportar* de un error); arma el informe **sin tus claves, usuario, correo ni rutas** y lo pegas aquí.
+        **No pegues** claves de API, tokens ni archivos `.env`. Si es un problema de seguridad, usa el reporte privado (ver SECURITY.md).
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué pasó
+      description: Qué hiciste, qué esperabas y qué salió.
+    validations:
+      required: true
+  - type: textarea
+    id: informe
+    attributes:
+      label: Informe de Arkon (opcional)
+      description: Lo que copió *Reportar un problema*.
+      render: markdown
+  - type: input
+    id: version
+    attributes:
+      label: Versión de Arkon y sistema
+      placeholder: "6.4.0 · editor Arkon · Arch Linux ARM64"

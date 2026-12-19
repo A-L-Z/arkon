@@ -16,6 +16,15 @@
 - **Límites del proyecto.** Las menciones con @, el buscador de archivos y los botones del panel solo acceden a archivos dentro de la carpeta del proyecto. Esto se verifica con la ruta real, también cuando hay enlaces simbólicos.
 - **Datos locales.** El historial del chat, la memoria del proyecto y los puntos de control se guardan en la carpeta de datos de VS Code de tu computadora, nunca dentro de tu repositorio.
 
+## Funciones de la versión 6
+
+- **Motor en segundo plano.** Cada proyecto tiene un proceso aparte que solo escucha en tu propia computadora: un socket local (Linux y macOS, en una carpeta con permisos solo para ti) o una tubería con nombre (Windows). Cada conexión debe presentar una llave aleatoria guardada en un archivo que solo tú puedes leer. Las claves de API que el motor necesita se le pasan en memoria y nunca se escriben en disco. Su registro (`motor/*.log` en los datos de Arkon) no incluye claves.
+- **Reportar un problema.** El informe se arma en tu computadora y quita claves, tu carpeta personal, tu usuario, correos e IPs. Primero lo ves tú; se copia al portapapeles y se abre GitHub para que tú lo publiques. Nada se envía solo.
+- **Automatizaciones.** El archivo `.arkon/automatizaciones.json` viene dentro del proyecto, así que no hace nada hasta que lo actives en tu computadora; si cambia (por ejemplo, con `git pull`), hay que activarlo de nuevo. Los issues de GitHub solo se trabajan si los abrió alguien que administra el repositorio (dueño, miembro o colaborador), y su texto se le da a la IA como datos, no como órdenes.
+- **Revisión de pull requests.** Los archivos de claves del PR nunca se envían a la IA, los secretos del diff se ocultan y la descripción del PR se trata como datos.
+- **Agentes ACP.** Arkon les sirve archivos solo dentro del proyecto (comprobando la ruta real, también con enlaces simbólicos) y nunca archivos de claves ni la carpeta `.git`. Sus permisos se aprueban una sola vez, nunca "siempre"; ejecutar comandos, borrar, mover o usar internet se rechaza salvo que permitas ayudantes sin modo protegido.
+- **Trabajo largo.** Aprueba solo los planes, pero se detiene y te pregunta cuando algo es delicado (borrar archivos, claves, base de datos, publicar, inicio de sesión o pagos, CI, scripts de instalación).
+
 ## Repositorios que no son tuyos
 
 - Arkon no se activa en carpetas que VS Code tiene en modo restringido.

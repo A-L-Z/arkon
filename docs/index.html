@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arkon — editor de código con IA, gratis y de código abierto</title>
+<meta name="description" content="Arkon: Claude planifica, Codex implementa y tú revisas. Editor para Windows, Mac y Linux, gratis y de código abierto. Usas tus propias cuentas.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root { --fg: #111; --muted: #666; --line: #e2e2e2; --bg: #fff; --code: #f4f4f4; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #ededed; --muted: #9a9a9a; --line: #2a2a2a; --bg: #0d0d0d; --code: #1a1a1a; } }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  a { color: inherit; text-underline-offset: 3px; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 24px; }
+  header { border-bottom: 1px solid var(--line); }
+  nav { display: flex; align-items: center; gap: 20px; height: 56px; font-size: 14px; }
+  nav .brand { font-weight: 600; text-decoration: none; margin-right: auto; letter-spacing: .02em; }
+  nav a:not(.brand) { color: var(--muted); text-decoration: none; }
+  nav a:not(.brand):hover { color: var(--fg); }
+  .hero { padding: 72px 0 8px; }
+  @media (max-width: 640px) { nav { gap: 14px; } nav a:not(.brand):not(.keep) { display: none; } .hero { padding-top: 48px; } }
+  h1 { font-size: clamp(32px, 6vw, 48px); line-height: 1.1; margin: 0 0 16px; letter-spacing: -.02em; font-weight: 600; }
+  .lead { font-size: 19px; color: var(--muted); margin: 0 0 28px; max-width: 620px; }
+  h2 { font-size: 22px; margin: 56px 0 16px; font-weight: 600; letter-spacing: -.01em; }
+  h3 { font-size: 16px; margin: 0 0 4px; font-weight: 600; }
+  p { margin: 0 0 14px; }
+  .dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .dl a { display: block; padding: 14px 16px; text-decoration: none; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 0 -1px -1px 0; }
+  .dl a:hover { background: var(--code); }
+  .dl b { display: block; font-weight: 600; }
+  .dl span { color: var(--muted); font-size: 13px; }
+  .note { font-size: 14px; color: var(--muted); margin-top: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 28px 32px; }
+  .grid p { color: var(--muted); font-size: 15px; margin: 0; }
+  code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; background: var(--code); border-radius: 4px; }
+  code { padding: 1px 5px; }
+  pre { padding: 12px 14px; overflow-x: auto; margin: 8px 0 14px; }
+  details { border-top: 1px solid var(--line); padding: 12px 0; }
+  details:last-of-type { border-bottom: 1px solid var(--line); }
+  summary { cursor: pointer; font-weight: 600; }
+  details > div { padding-top: 8px; color: var(--muted); font-size: 15px; }
+  ol, ul { padding-left: 20px; margin: 0 0 14px; }
+  li { margin: 4px 0; }
+  footer { border-top: 1px solid var(--line); margin-top: 72px; padding: 24px 0 48px; font-size: 14px; color: var(--muted); display: flex; gap: 18px; flex-wrap: wrap; }
+  footer a { color: var(--muted); }
+  #en { scroll-margin-top: 24px; }
+</style>
+</head>
+<body>
+<header><div class="wrap"><nav>
+  <a class="brand" href="#">Arkon</a>
+  <a class="keep" href="#descargar">Descargar</a>
+  <a href="#funciones">Funciones</a>
+  <a href="#privacidad">Privacidad</a>
+  <a href="#preguntas">Preguntas</a>
+  <a class="keep" href="#en">English</a>
+  <a class="keep" href="https://github.com/A-L-Z/arkon">GitHub</a>
+</nav></div></header>
+
+<main class="wrap">
+  <section class="hero">
+    <h1>Describe lo que quieres.<br>Arkon lo programa contigo.</h1>
+    <p class="lead">Claude planifica, Codex implementa y tú revisas cada cambio antes de subirlo. Editor para Windows, Mac y Linux, gratis y de código abierto. Usas tus propias cuentas; nada pasa por servidores de Arkon.</p>
+  </section>
+
+  <section id="descargar">
+    <h2>Descargar el editor</h2>
+    <div class="dl">
+      <a href="https://github.com/A-L-Z/arkon-editor/releases/latest/download/Arkon-Windows-x64.exe"><b>Windows</b><span>64 bits · instalador .exe</span></a>
+      <a href="https://github.com/A-L-Z/arkon-editor/releases/latest/download/Arkon-Mac-AppleSilicon.dmg"><b>Mac con Apple Silicon</b><span>M1, M2, M3, M4 · .dmg</span></a>
+      <a href="https://github.com/A-L-Z/arkon-editor/releases/latest/download/Arkon-Mac-Intel.dmg"><b>Mac con Intel</b><span>.dmg</span></a>
+      <a href="https://github.com/A-L-Z/arkon-editor/releases/latest/download/Arkon-Linux-x64.deb"><b>Linux · Debian, Ubuntu</b><span>x64 · .deb</span></a>
+      <a href="https://github.com/A-L-Z/arkon-editor/releases/latest/download/Arkon-Linux-x64.rpm"><b>Linux · Fedora, openSUSE</b><span>x64 · .rpm</span></a>
+      <a href="https://github.com/A-L-Z/arkon-editor/releases/latest/download/Arkon-Linux-x64.tar.gz"><b>Linux · cualquiera</b><span>x64 · .tar.gz (se actualiza solo)</span></a>
+      <a href="https://github.com/A-L-Z/arkon-editor/releases/latest/download/Arkon-Linux-arm64.tar.gz"><b>Linux ARM64</b><span>Raspberry Pi, Asahi, VMs · .tar.gz</span></a>
+      <a href="https://github.com/A-L-Z/arkon-editor/releases/latest/download/Arkon-Linux-arm64.deb"><b>Linux ARM64 · .deb</b><span>Debian, Ubuntu</span></a>
+      <a href="https://github.com/A-L-Z/arkon/releases/latest"><b>Extensión para VS Code</b><span>También Cursor y VSCodium · .vsix</span></a>
+    </div>
+    <p class="note">Los instaladores todavía no están firmados (cuesta dinero y Arkon es gratis), así que tu sistema te avisará la primera vez. Abajo dice cómo abrirlo. Cada versión publica sus huellas SHA-256 y Arkon las comprueba al actualizarse.</p>
+  </section>
+
+  <section>
+    <h2>Primeros pasos</h2>
+    <ol>
+      <li>Instala el editor y ábrelo. Te saluda y te muestra tus proyectos.</li>
+      <li>Necesitas tus cuentas: <a href="https://docs.anthropic.com/claude-code">Claude Code</a> y <a href="https://github.com/openai/codex">Codex CLI</a> con tu sesión iniciada. El asistente de Arkon revisa qué falta y te ayuda.</li>
+      <li>Abre un proyecto, escribe la tarea en el chat y pulsa Enter. Revisas los cambios archivo por archivo y los subes a GitHub con <code>/commit</code>.</li>
+    </ol>
+  </section>
+
+  <section id="funciones">
+    <h2>Qué hace</h2>
+    <div class="grid">
+      <div><h3>Un equipo de IAs</h3><p>Claude analiza y reparte; Codex implementa; Grok o cualquier agente ACP ayudan con lo pequeño. Tú apruebas o dejas que trabaje solo.</p></div>
+      <div><h3>Varios proyectos a la vez</h3><p>Lo que dejas trabajando sigue aunque cierres el proyecto. El Inicio te dice qué hace cada uno y te avisa cuando termina.</p></div>
+      <div><h3>La IA en vivo</h3><p>Ves qué archivo lee, qué edita y qué comando corre. Si se desvía, la corriges a media tarea.</p></div>
+      <div><h3>Especificación primero</h3><p>Para algo grande: requisitos, diseño y tareas que apruebas antes de programar. Luego se hacen una por una.</p></div>
+      <div><h3>Revisas todo</h3><p>Cada cambio con sus líneas + y −, puntos de restauración y verificación con tus pruebas. Deshacer siempre es posible.</p></div>
+      <div><h3>Ojos</h3><p>Capturas en escritorio, tableta y móvil después de cambios visuales, con errores de consola, y la IA corrige lo que se ve mal.</p></div>
+      <div><h3>GitHub</h3><p>Tus repositorios, abrirlos en línea sin descargar, pull requests con revisión en línea y automatizaciones para issues y Actions.</p></div>
+      <div><h3>Seguridad</h3><p>Revisión de cada cambio, de todo el proyecto y sus dependencias. Las claves y archivos <code>.env</code> nunca se envían a una IA.</p></div>
+      <div><h3>IA local</h3><p>Con Ollama o LM Studio puedes trabajar sin internet. Arkon elige el modelo que cabe en tu equipo.</p></div>
+    </div>
+  </section>
+
+  <section id="privacidad">
+    <h2>Privacidad</h2>
+    <ul>
+      <li><b>Sin cuentas de Arkon.</b> Usas tus cuentas de Claude, Codex y Grok; Arkon solo ejecuta los programas que tú instalaste.</li>
+      <li><b>Sin telemetría.</b> Arkon no envía datos por su cuenta. Lo único que descarga es lo que tú apruebas (modelos, actualizaciones verificadas).</li>
+      <li><b>Secretos ocultos.</b> Antes de enviar texto a una IA, Arkon oculta claves, tokens y contraseñas.</li>
+      <li><b>Reportar un problema</b> arma el informe sin tu usuario, correo, rutas ni claves, y nada se envía hasta que tú lo publiques.</li>
+    </ul>
+    <p>Detalles en <a href="https://github.com/A-L-Z/arkon/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+  </section>
+
+  <section id="preguntas">
+    <h2>Preguntas</h2>
+    <details><summary>Mac: «no se puede abrir porque no se puede verificar el desarrollador»</summary><div>
+      <p>Arrastra Arkon a Aplicaciones y ejecuta una vez en la Terminal:</p>
+      <pre>xattr -cr /Applications/Arkon.app</pre>
+      <p>O abre Ajustes del Sistema › Privacidad y seguridad › «Abrir de todos modos».</p></div></details>
+    <details><summary>Windows: «Windows protegió su PC»</summary><div><p>Pulsa «Más información» y luego «Ejecutar de todas formas». Sale porque el instalador no está firmado.</p></div></details>
+    <details><summary>Linux: ¿cómo se actualiza?</summary><div><p>Con el <code>.tar.gz</code>, Arkon se actualiza solo. Con <code>.deb</code> o <code>.rpm</code>, Arkon descarga el paquete nuevo, comprueba su huella y te deja el comando (<code>sudo apt install …</code>) listo para que lo confirmes.</p></div></details>
+    <details><summary>¿Cuánto cuesta?</summary><div><p>Arkon es gratis. Pagas lo que uses de tus propias cuentas de IA (o nada, con una IA local). Si te ahorra tiempo puedes <a href="https://github.com/sponsors/A-L-Z">apoyar el proyecto</a>.</p></div></details>
+    <details><summary>¿Encontraste un error o tienes una idea?</summary><div><p>En Arkon: Ajustes › Reportar un problema. O directo en <a href="https://github.com/A-L-Z/arkon/issues/new/choose">GitHub</a>. Dudas y propuestas en <a href="https://github.com/A-L-Z/arkon/discussions">Discussions</a>.</p></div></details>
+  </section>
+
+  <section id="en">
+    <h2>English</h2>
+    <p>Arkon is a free, open-source AI coding editor for Windows, Mac and Linux (also a VS Code extension). Claude plans, Codex implements and you review every change before pushing it. You use your own Claude, Codex and Grok accounts; nothing goes through Arkon servers and there is no telemetry. Projects keep working in the background while you switch to another, you can watch and correct the AI live, write specs before coding, review pull requests inline, and plug in any Agent Client Protocol agent. Downloads are above; installers are not code-signed yet, see the questions for how to open them.</p>
+  </section>
+</main>
+
+<div class="wrap"><footer>
+  <span>Arkon · licencia MIT</span>
+  <a href="https://github.com/A-L-Z/arkon">Extensión</a>
+  <a href="https://github.com/A-L-Z/arkon-editor">Editor</a>
+  <a href="https://github.com/A-L-Z/arkon/blob/main/CHANGELOG.md">Novedades</a>
+  <a href="https://github.com/A-L-Z/arkon/blob/main/ROADMAP.md">Hacia dónde va</a>
+</footer></div>
+</body>
+</html>

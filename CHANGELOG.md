@@ -1,5 +1,11 @@
 # Historial de cambios
 
+## 6.4.0 — Documentación y comunidad
+- **Página de Arkon** ([a-l-z.github.io/arkon](https://a-l-z.github.io/arkon/)): descargas para Windows, Mac y Linux que siempre apuntan a la última versión, primeros pasos, qué hace, privacidad y cómo abrir los instaladores sin firma.
+- **Comunidad:** plantillas para reportar errores e ideas (con el informe sin datos personales de *Reportar un problema*), plantilla de pull request, guía para colaborar (`CONTRIBUTING.md`), hoja de ruta pública (`ROADMAP.md`) y Discussions para dudas.
+- **Privacidad:** `SECURITY.md` explica el motor en segundo plano, los informes de problemas, las automatizaciones, la revisión de PRs, los agentes ACP y el Trabajo largo.
+- **Editor:** si GitHub no tiene equipos Mac con Apple Silicon libres y esa versión sale sin el instalador para Mac M1–M4, se vuelve a intentar sola cada pocas horas hasta publicarlo.
+
 ## 6.3.0 — Conectado con todo
 - **Pull requests dentro de Arkon** (`/pr`): la lista de PRs abiertos; al abrir uno ves su diff por archivo con números de línea y los comentarios en su línea. **Revisar con IA** deja comentarios en líneas reales del diff (con sugerencias de código); quitas los que no quieras y publicas en GitHub: comentar, aprobar o pedir cambios. También puedes responder comentarios y **Arreglar** lo que pide uno (Codex lo hace en tu rama del PR). Los archivos de claves nunca se envían a la IA y la descripción del PR se trata como datos, no como órdenes. `/pr local` revisa tu rama sin PR.
 - **Agentes ACP:** Arkon habla Agent Client Protocol, el estándar abierto de Zed y JetBrains. *Ajustes › Agregar agente (ACP)* trae Gemini CLI, Claude Code y Codex con su adaptador, Qwen Code, Goose y OpenCode, o cualquier otro con su comando. Trabajan como ayudantes y ves sus pasos en vivo. Arkon les sirve los archivos **solo dentro del proyecto y nunca los de claves**, aprueba sus permisos una sola vez y no les deja ejecutar comandos salvo que permitas ayudantes sin modo protegido.

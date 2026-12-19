@@ -36,6 +36,22 @@ Al abrir Arkon por primera vez, un asistente revisa todo lo anterior y te ayuda 
 
 ## Funciones
 
+**Varios proyectos sin detener el trabajo.** Las tareas de cada proyecto corren en el *motor* de Arkon, un proceso aparte. Con el botón de Inicio cierras el proyecto (se guarda todo) y abres otro en la misma ventana: lo que dejaste trabajando sigue hasta terminar. El Inicio muestra qué hace cada uno (*Trabajando*, *Necesita tu respuesta*, *Terminó*) y te avisa.
+
+**La IA en vivo.** Mientras Codex trabaja ves qué archivo lee, qué edita y qué comando ejecuta. Si escribes algo, *Corregir ahora* lo detiene en ese paso y sigue con tu indicación, sin perder lo que ya hizo.
+
+**Modo Especificación.** Para cosas grandes: Claude escribe requisitos, diseño y tareas (`.arkon/specs/`), tú apruebas cada paso y Codex hace las tareas una por una. **Trabajo largo** deja trabajar sin pedir permiso a cada rato, pero se detiene en lo delicado (borrar, claves, base de datos, publicar, pagos, CI).
+
+**Automatizaciones.** Al guardar: revisar seguridad, correr pruebas o pedir una tarea. En GitHub: trabajar los issues con una etiqueta (rama, PR y comentario) y avisar cuando falla Actions. Se activan por proyecto y por computadora.
+
+**Pull requests.** `/pr` muestra los PRs abiertos; cada uno con su diff, los comentarios en su línea y una revisión con IA que tú eliges qué publicar (comentar, aprobar o pedir cambios).
+
+**Agentes ACP.** Agrega Gemini CLI, Goose, OpenCode, Qwen Code o Claude Code y Codex con su adaptador, o cualquier agente que hable Agent Client Protocol. Arkon les da los archivos del proyecto y nada fuera de él.
+
+**Siguiente edición con Tab.** Si cambias un nombre, Arkon te propone el mismo cambio en la siguiente aparición; Tab lo aplica y se encadena.
+
+**En el chat.** Buscar en la conversación (Ctrl+F), editar tareas de la cola, diagramas de Mermaid y tablas, y *Reportar un problema* sin tus datos personales.
+
 **Contexto preciso con @.** Escribe `@` para recorrer las carpetas del proyecto, o `@nombre` para buscar en todo el proyecto. Puedes mencionar varios archivos y carpetas en un mismo mensaje. También hay menciones especiales: `@selección`, `@errores` y `@archivo`. El botón **@** abre un buscador con selección múltiple.
 
 **Adjuntos.** Admite imágenes, PDF, Word, Excel, PowerPoint, código y texto: con el clip, pegando o arrastrando. El texto se extrae en tu computadora.
@@ -142,6 +158,13 @@ Más detalles en [SECURITY.md](SECURITY.md).
 ## Configuración
 
 Todos los ajustes están en *Configuración › Extensiones › Arkon* (`duoAI.*`). Los más usados se cambian desde el propio panel, en *Ajustes*.
+
+## Documentación y comunidad
+
+- Página: [a-l-z.github.io/arkon](https://a-l-z.github.io/arkon/)
+- Ideas, dudas y ayuda: [Discussions](https://github.com/A-L-Z/arkon/discussions)
+- Reportar un error: [Issues](https://github.com/A-L-Z/arkon/issues/new/choose) (o *Ajustes › Reportar un problema*, que arma el informe sin tus datos)
+- Qué viene: [ROADMAP.md](ROADMAP.md) · Cómo colaborar: [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Apoyar el proyecto
 

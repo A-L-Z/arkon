@@ -5,6 +5,13 @@ Arkon is a free, open-source AI coding agent for VS Code and the Arkon editor. Y
 Set the language in *Settings › Language* (Auto, Español, English). AI replies follow the same language.
 
 **Highlights**
+- **Several projects without stopping work:** each project's tasks run in Arkon's background engine. The Home button saves and closes the project; open another in the same window while the first one keeps working. Home shows what each one is doing and notifies you.
+- **Live AI and course correction:** see which file Codex reads, edits and which command it runs; type and press *Correct now* to redirect it mid-task without losing its work.
+- **Spec mode and long runs:** requirements → design → tasks (you approve each), then Codex does the tasks one by one. *Long run* keeps going without asking, but stops on sensitive changes.
+- **Automations:** on save (security, tests or an AI task), labeled GitHub issues → branch + PR, and Actions failure alerts.
+- **Pull requests:** list, per-file diff with inline comments, AI review you curate and publish (comment, approve, request changes).
+- **ACP agents:** Gemini CLI, Goose, OpenCode, Qwen Code, Claude Code/Codex adapters or any Agent Client Protocol agent, limited to the project's files.
+- **Next edit with Tab**, chat search (Ctrl+F), Mermaid diagrams and tables, and *Report a problem* without personal data.
 - **Eyes:** after visual changes, Arkon screenshots the app on desktop, tablet and mobile, records console/network errors and horizontal overflow, and Codex fixes what looks wrong. `/ver` also runs terminal programs and shows their output.
 - **Claude Code & Codex compatible:** install skills from GitHub (`/skill <url>`), set up MCP connectors once for both (`/conector`), reuse your Claude Code plugins and custom `/commands`, unify AGENTS.md and CLAUDE.md.
 - **Local AI & private mode:** detect Ollama/LM Studio, download models with one click, plan and code locally; or bring your own OpenRouter, Gemini or DeepSeek key (stored encrypted).

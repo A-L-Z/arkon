@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Preguntas y ayuda
+    url: https://github.com/A-L-Z/arkon/discussions
+    about: Dudas de uso, ideas a medio pensar y mostrar lo que hiciste con Arkon.
+  - name: Problema de seguridad (privado)
+    url: https://github.com/A-L-Z/arkon/security/advisories/new
+    about: No lo publiques como issue; repórtalo en privado.

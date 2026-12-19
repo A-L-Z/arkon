@@ -3,6 +3,7 @@ const {vscode, lang, i18n, fs, os, path, crypto, ctx, Checkpoints, VERSION, BASE
   stripAnsi, buildEnv, killTree, runProcess, isUnknownOption, compactNumber, slug,
   skillsLib, gitLib, router, redact, mentionsLib, serversLib, verifyLib, errorsLib, setupLib, commitMsg, agentsLib, docsLib, voiceLib, isArkonEditor} = require('../shared');
 const {LiveSteps} = require('../../lib/live');
+const autoreview = require('../../lib/autoreview');
 
 // Ejecución: Codex, reparto de subtareas entre agentes y verificación.
 class CodexFeature {
@@ -129,7 +130,7 @@ class CodexFeature {
     }
     const verifyCfg = cfg().get('verifyCommand', 'auto');
     const checks = verifyCfg === 'off' ? [] : verifyLib.detect(this.project, verifyCfg);
-    const maxRetries = Math.max(0, Math.min(5, cfg().get('verifyRetries', 2)));
+    const maxRetries = Math.max(job.long ? 4 : 0, Math.max(0, Math.min(5, cfg().get('verifyRetries', 2))));
     let attempt = 0, verification = null, lastResult = '', error = null;
     let agentId = job.agent || 'codex';
     let agentName = agentId === 'codex' ? 'Codex' : ((agentsLib.find(cfg(), agentId) || {}).name || 'Codex');
@@ -213,7 +214,23 @@ class CodexFeature {
         const files = await this.checkpoints.changes(base);
         if (files.length) {
           const add = files.reduce((a, f) => a + f.add, 0), del = files.reduce((a, f) => a + f.del, 0);
-          this.add('changes', '', {base, files, status: 'pending', task: job.task, add, del});
+          let risks = [];
+          if (job.long) {
+            const diffs = {};
+            const pk = files.find(f => /(^|\/)package\.json$/.test(f.path));
+            if (pk) {
+              let before = ''; try { before = await this.checkpoints.baseContent(base, pk.path); } catch {}
+              let now = ''; try { now = fs.readFileSync(path.join(this.project, pk.path), 'utf8'); } catch {}
+              const old = new Set(String(before).split('\n'));
+              diffs[pk.path] = String(now).split('\n').filter(l => !old.has(l)).map(l => '+' + l).join('\n');
+            }
+            risks = autoreview.reviewChanges(files, diffs);
+          }
+          this.add('changes', '', {base, files, status: 'pending', task: job.task, add, del, ...(risks.length ? {risks} : {})});
+          if (risks.length) {
+            this.add('system', 'Revisión automática: ' + risks.map(r => r.why).join('; ') + '. Revisa los cambios antes de seguir' + (this.queue.length ? ' (la cola quedó en pausa).' : '.'), {kind: 'review', risks});
+            if (this.queue.length) this.queuePaused = true;
+          }
           this.mapRecord(job.task, files, base);
           await this.shieldAfterTask(job, base, files);
           ctx.appendMemory(this.memoryFile, new Date().toISOString().slice(0, 10) + ' · ' + job.task.slice(0, 120) + ' → ' + files.slice(0, 8).map(f => f.path).join(', '));
@@ -224,6 +241,7 @@ class CodexFeature {
     await this.refreshMarks();
     this.refreshGit();
     this.syncProject();
+    if (!job.spec) { try { await this.autoAfterTask(job); } catch {} }
   }
 
   /** Una ejecución de Codex. Devuelve {result, error}. */
@@ -346,7 +364,7 @@ class CodexFeature {
   async runSubtasks(job, token) {
     const subs = job.subtasks.map(s => ({...s}));
     const pm = job.planMsgId ? this.msg(job.planMsgId) : null;
-    const sync = () => { if (pm) { pm.subtasks = subs.map(x => ({...x})); this.save(); } this.updateTeamProgress(subs); };
+    const sync = job.onSync ? () => job.onSync(subs) : () => { if (pm) { pm.subtasks = subs.map(x => ({...x})); this.save(); } this.updateTeamProgress(subs); };
     const done = st => ['done', 'failed'].includes(st);
     const running = new Map();
     const busy = {};
@@ -380,13 +398,44 @@ class CodexFeature {
     const lines = subs.map(x => '- ' + x.id + ' (' + x.agentName + (x.fallbackFrom ? ', antes ' + x.fallbackFrom : '') + ', ' + (x.status === 'done' ? 'hecha' : 'falló') + '): ' + x.desc + (x.files.length ? ' [' + x.files.join(', ') + ']' : '') + (x.summary ? '\n  Resultado: ' + String(x.summary).replace(/\s+/g, ' ').slice(0, 300) : ''));
     const helpers = subs.filter(x => x.agent !== 'codex' && x.status === 'done').length;
     const fallbacks = subs.filter(x => x.fallbackFrom).length;
+    if (job.nested) return {lines, ok: subs.every(x => x.status === 'done')};
     this.add('system', 'Subtareas terminadas: ' + subs.filter(x => x.status === 'done').length + ' de ' + subs.length +
       (helpers ? ' · ' + helpers + ' de un ayudante' : '') + (fallbacks ? ' · ' + fallbacks + ' pasaron a Codex' : '') + '. Codex integra y verifica.', {kind: 'route'});
     return {integrationPlan: (job.plan || '') + '\n\nSUBTAREAS YA REALIZADAS (por varios agentes):\n' + lines.join('\n') +
       '\n\nTU TRABAJO AHORA: revisa lo que hicieron las subtareas, conecta las piezas entre sí, completa lo que falte del plan o haya fallado y deja todo funcionando. No rehagas lo que ya está bien.'};
   }
 
+  /**
+   * Subagentes de subagentes: una subtarea grande que toca varios archivos se divide otra vez
+   * (con Claude Haiku) y sus partes se hacen en paralelo. Un solo nivel más, para no gastar de más.
+   */
+  async splitSubtask(s, job) {
+    if (job.nested || s.agent !== 'codex' || s.size !== 'large' || (s.files || []).length < 3 || cfg().get('nestedSubtasks', true) === false) return null;
+    try {
+      const res = await this.callClaude('DIVIDE SUBTAREA. Tarea general: ' + job.task.slice(0, 600) + '\nSubtarea ' + s.id + ': ' + s.desc + '\nArchivos: ' + s.files.join(', ') +
+        '\n\nDivídela en 2 a 4 partes que se puedan hacer en paralelo sin tocar los mismos archivos. Responde SOLO con JSON: {"subtareas":[{"id":"' + s.id + '.1","tamano":"pequena|grande","archivos":["ruta"],"depende":[],"descripcion":"…"}]}',
+      'haiku', {system: 'Divides trabajo de programación en partes independientes. Respondes solo JSON válido.'});
+      this.addUsage(res.tokens, res.cost);
+      const m = /\{[\s\S]*\}/.exec(String(res.text || ''));
+      if (!m) return null;
+      const list = (JSON.parse(m[0]).subtareas || []).filter(x => x && x.descripcion).slice(0, 4);
+      if (list.length < 2) return null;
+      return this.assignSubtasks(list.map((x, i) => ({
+        id: String(x.id || (s.id + '.' + (i + 1))).slice(0, 10), size: /peque/i.test(String(x.tamano || '')) ? 'small' : 'large',
+        files: (Array.isArray(x.archivos) ? x.archivos : []).map(String).slice(0, 8), deps: (Array.isArray(x.depende) ? x.depende : []).map(String), desc: String(x.descripcion).slice(0, 500)
+      })));
+    } catch { return null; }
+  }
+
   async runOneSubtask(s, job, token) {
+    const parts = await this.splitSubtask(s, job);
+    if (parts && token === this.runId) {
+      s.children = parts.map(x => ({id: x.id, desc: x.desc, status: 'pending', agentName: x.agentName}));
+      const r = await this.runSubtasks({...job, task: 'Subtarea ' + s.id + ' de: ' + job.task, plan: 'Subtarea ' + s.id + ': ' + s.desc, subtasks: parts, nested: true, planMsgId: null,
+        onSync: list => { s.children = list.map(x => ({id: x.id, desc: x.desc, status: x.status, agentName: x.agentName})); const pm = job.planMsgId ? this.msg(job.planMsgId) : null; if (pm && pm.subtasks) { const ps = pm.subtasks.find(y => y.id === s.id); if (ps) ps.children = s.children; this.save(); } }}, token);
+      if (!r) return {ok: false, agent: 'codex', reason: 'detenida'};
+      return r.ok ? {ok: true, agent: 'codex', summary: 'Hecha en ' + parts.length + ' partes:\n' + r.lines.join('\n')} : {ok: false, agent: 'codex', reason: 'una de sus partes falló'};
+    }
     const sub = {...job, task: 'Subtarea ' + s.id + ' de: ' + job.task, plan: 'Haz SOLO esta subtarea (' + s.id + '): ' + s.desc +
       (s.files.length ? '\nArchivos: ' + s.files.join(', ') + '. No modifiques otros archivos salvo que sea imprescindible.' : '') +
       '\nOtros agentes trabajan a la vez en otras partes; no toques lo que no es tuyo.', resumeId: null, subtasks: null};

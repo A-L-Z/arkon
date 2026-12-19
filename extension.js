@@ -103,6 +103,8 @@ function activate(context) {
   cmd('arkon.security', () => P().securityAudit(''));
   cmd('arkon.design', () => P().designSetup());
   cmd('arkon.reportIssue', () => P().reportIssue(''));
+  cmd('arkon.automations', () => P().autoSetup());
+  cmd('arkon.spec', () => P().specPick());
   // Actualizaciones y donaciones
   try { require('./src/updater').activateUpdater(context); } catch {}
   sub(vscode.languages.registerCodeActionsProvider({scheme: 'file'}, {
@@ -122,6 +124,8 @@ function activate(context) {
   sub(vscode.window.onDidChangeWindowState(e => { if (e.focused) provider.syncProject(); }));
   sub(vscode.window.onDidChangeVisibleTextEditors(() => provider.decorate()));
   sub(vscode.workspace.onDidChangeTextDocument(e => provider.onEdit(e)));
+  // Automatizaciones al guardar (las hace el motor o esta ventana)
+  if (vscode.workspace.onDidSaveTextDocument) sub(vscode.workspace.onDidSaveTextDocument(doc => { if (doc && doc.uri && doc.uri.scheme === 'file') Promise.resolve(P().onSaved(doc.uri.fsPath)).catch(() => {}); }));
 }
 function deactivate() {
   if (provider) provider.closed = true;

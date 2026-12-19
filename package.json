@@ -2,7 +2,7 @@
   "name": "duo-ai-local",
   "displayName": "Arkon",
   "description": "%description%",
-  "version": "6.1.0",
+  "version": "6.2.0",
   "publisher": "local-duo",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -264,6 +264,16 @@
         "command": "arkon.reportIssue",
         "title": "%cmd.reportIssue%",
         "category": "Arkon"
+      },
+      {
+        "command": "arkon.automations",
+        "title": "%cmd.automations%",
+        "category": "Arkon"
+      },
+      {
+        "command": "arkon.spec",
+        "title": "%cmd.spec%",
+        "category": "Arkon"
       }
     ],
     "configuration": {
@@ -309,14 +319,18 @@
             "smart",
             "auto",
             "approve",
-            "direct"
+            "direct",
+            "long",
+            "spec"
           ],
           "enumDescriptions": [
             "%duoAI.flowMode.enumDescriptions.0%",
             "%duoAI.flowMode.enumDescriptions.1%",
             "%duoAI.flowMode.enumDescriptions.2%",
             "%duoAI.flowMode.enumDescriptions.3%",
-            "%duoAI.flowMode.enumDescriptions.4%"
+            "%duoAI.flowMode.enumDescriptions.4%",
+            "%duoAI.flowMode.enumDescriptions.5%",
+            "%duoAI.flowMode.enumDescriptions.6%"
           ],
           "default": "team",
           "description": "%duoAI.flowMode.description%",
@@ -911,6 +925,19 @@
           "type": "boolean",
           "default": true,
           "description": "%config.backgroundEngine%"
+        },
+        "duoAI.automationPollMs": {
+          "type": "number",
+          "default": 300000,
+          "minimum": 60000,
+          "description": "%config.automationPollMs%",
+          "scope": "application"
+        },
+        "duoAI.nestedSubtasks": {
+          "type": "boolean",
+          "default": true,
+          "description": "%config.nestedSubtasks%",
+          "scope": "application"
         }
       }
     },

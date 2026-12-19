@@ -28,6 +28,16 @@ elif echo "$in" | grep -q "MOSTRAR NOMBRE"; then
 elif echo "$in" | grep -q "EN LINEA CAMBIO"; then
   echo "cambio desde la IA" >> README.md; echo "pwd=$(pwd)" >> /tmp/t7_online_pwd
   msg="**Hecho** cambio en línea"
+elif echo "$in" | grep -A1 "^TAREA:" | grep -q "tarea 2: Crear src/dos.js"; then
+  mkdir -p src; echo "export const precios = {};" > src/dos.js; msg="**Hecho** dos"
+elif echo "$in" | grep -A1 "^TAREA:" | grep -q "tarea 1: Crear src/uno.js"; then
+  mkdir -p src; echo "export const productos = [];" > src/uno.js; msg="**Hecho** uno"
+elif echo "$in" | grep -A1 "^TAREA:" | grep -q "ORDENA CODIGO"; then
+  rm -f src/app.js; echo "// nuevo" > src/nuevo.js; msg="**Hecho** borrado"
+elif echo "$in" | grep -q "Subtarea S2.1"; then
+  echo "// S2.1" > src/b1.js; echo "nested S2.1" >> /tmp/t7_nested; msg="**Hecho** S2.1"
+elif echo "$in" | grep -q "Subtarea S2.2"; then
+  echo "// S2.2" > src/b2.js; echo "nested S2.2" >> /tmp/t7_nested; msg="**Hecho** S2.2"
 elif echo "$in" | grep -q "VIVO LENTA"; then
   echo "vivo json=$json" >> /tmp/t7_vivo
   cat <<'J'

@@ -616,7 +616,7 @@
   }
 
   // ---------- piezas comunes ----------
-  const AUTHORS = {answer: 'Codex', user: 'Tú', plan: 'Claude', result: 'Codex', system: 'Arkon', changes: 'Cambios', git: 'Git', verify: 'Verificación', setup: 'Configuración', identity: 'Git'};
+  const AUTHORS = {answer: 'Codex', user: 'Tú', plan: 'Claude', result: 'Codex', system: 'Arkon', changes: 'Cambios', git: 'Git', verify: 'Verificación', setup: 'Configuración', identity: 'Git', spec: 'Claude', auto: 'Arkon'};
   function timeOf(m) {
     try { return m.at ? new Date(m.at).toLocaleTimeString('es', {hour: '2-digit', minute: '2-digit'}) : ''; } catch (e) { return ''; }
   }
@@ -716,6 +716,67 @@
     c.append(foot, rv);
   }
 
+  // ---------- automatizaciones ----------
+  function autoCard(m) {
+    const c = el('div', 'card auto' + (m.ok ? ' ok' : ''));
+    const body = el('div', 'card-body');
+    body.append(el('p', null, m.text));
+    if (m.items && m.items.length) { const ul = el('ul'); for (const it of m.items) ul.append(el('li', null, it)); body.append(ul); }
+    c.append(body);
+    if (m.output) { const pre = el('pre', 'vout hidden'); pre.textContent = m.output; c.append(pre); }
+    const foot = el('div', 'card-foot');
+    if (m.fixTask) foot.append(button('Arreglar con la IA', 'btn primary', () => post('task', {text: m.fixTask})));
+    for (const a of m.actions || []) foot.append(button(a.label, 'btn', () => post(a.id)));
+    if (m.url) foot.append(button('Abrir en GitHub', 'btn ghost', () => post('openUrl', {url: m.url})));
+    if (m.output) foot.append(el('span', 'spacer'), toolBtn(null, 'Ver salida', () => c.querySelector('pre').classList.toggle('hidden')));
+    if (foot.childNodes.length) c.append(foot);
+    return c;
+  }
+
+  // ---------- especificación ----------
+  const SPEC_TITLES = {requisitos: 'Requisitos', diseno: 'Diseño', tareas: 'Tareas', ejecutando: 'Haciendo las tareas', terminado: 'Terminada'};
+  const SPEC_NEXT = {requisitos: 'Aprobar → diseño', diseno: 'Aprobar → tareas', tareas: 'Empezar las tareas'};
+  const specRev = {};
+  function specCard(m) {
+    const c = m.text ? card(m, 'Especificación · ' + (SPEC_TITLES[m.stage] || m.stage), false, m.title) : el('div', 'card');
+    if (!m.text) { const h = el('div', 'card-head'); h.append(el('span', 'card-title', 'Especificación · ' + (SPEC_TITLES[m.stage] || m.stage)), el('span', 'card-meta', m.title || '')); c.append(h); }
+    c.classList.add('spec');
+    if (m.file) c.querySelector('.card-head').append(toolBtn('file', '', () => post('specOpen', {spec: m.spec, which: m.stage}), 'Abrir ' + m.file));
+    if (m.tasks && m.tasks.length && m.stage !== 'tareas') {
+      const ol = el('ol', 'spec-tasks');
+      for (const t of m.tasks) {
+        const li = el('li', t.done ? 'done' : (String(t.n) === String(m.current) ? (m.stopped ? 'stopped' : 'current') : ''));
+        li.append(el('span', 'spec-check', t.done ? '✓' : String(t.n) === String(m.current) ? '›' : '·'), el('span', null, t.n + '. ' + t.text));
+        ol.append(li);
+      }
+      c.append(ol);
+    }
+    if (!m.active) return c;
+    const foot = el('div', 'card-foot');
+    const busy = isBusy();
+    if (SPEC_NEXT[m.stage]) {
+      const ok = button(SPEC_NEXT[m.stage], 'btn primary', () => { ok.disabled = true; post('specApprove', {spec: m.spec}); });
+      ok.disabled = busy;
+      const st = specRev[m.id] = specRev[m.id] || {open: false, text: ''};
+      const rv = el('div', 'revision' + (st.open ? ' open' : ''));
+      const area = el('textarea'); area.placeholder = 'Qué debe cambiar'; area.value = st.text;
+      area.addEventListener('input', () => { st.text = area.value; });
+      const sendRev = () => { const t = area.value.trim(); if (!t) return; specRev[m.id] = {open: false, text: ''}; post('specRevise', {spec: m.spec, text: t}); };
+      area.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendRev(); } });
+      const rf = el('div', 'revision-foot');
+      rf.append(button('Cancelar', 'btn ghost', () => { st.open = false; rv.classList.remove('open'); }), button('Pedir cambios', 'btn primary', sendRev));
+      rv.append(area, rf);
+      const change = button('Pedir cambios', 'btn', () => { st.open = !st.open; rv.classList.toggle('open', st.open); if (st.open) area.focus(); });
+      change.disabled = busy;
+      foot.append(ok, change, button('Cerrar', 'btn ghost', () => post('specCancel', {spec: m.spec})));
+      c.append(foot, rv);
+    } else if (m.stage === 'ejecutando' && (m.paused || !busy)) {
+      foot.append(button('Continuar', 'btn primary', () => post('specRun', {spec: m.spec})), button('Cerrar', 'btn ghost', () => post('specCancel', {spec: m.spec})));
+      c.append(foot);
+    }
+    return c;
+  }
+
   // ---------- tarjeta de cambios ----------
   const STATUS = {A: 'Nuevo', M: 'Editado', D: 'Eliminado'};
   function changesCard(m) {
@@ -724,12 +785,14 @@
     const files = m.files || [];
     const rev = new Set(m.reverted || []), acc = new Set(m.accepted || []);
     h.append(el('span', 'card-title', files.length + (files.length === 1 ? ' archivo' : ' archivos')));
+    const warn = m.risks && m.risks.length ? el('div', 'card-warn', 'Revisión automática — revisa: ' + m.risks.map(r => r.why).join(' · ')) : null;
     const stats = el('span', 'stats');
     stats.append(el('span', 'plus', '+' + (m.add || 0)), el('span', 'minus', '−' + (m.del || 0)));
     h.append(stats);
     const label = {pending: 'Por revisar', accepted: 'Aceptado', reverted: 'Deshecho'}[m.status] || '';
     h.append(el('span', 'card-state push', label));
     c.append(h);
+    if (warn) c.append(warn);
     const list = el('div', 'filelist');
     for (const f of files) {
       const row = el('div', 'filerow' + (rev.has(f.path) ? ' reverted' : '') + (acc.has(f.path) ? ' accepted' : ''));
@@ -1341,6 +1404,11 @@
       top.append(el('span', 'sub-id', s.id), el('span', 'sub-desc', s.desc));
       main.append(top);
       if (s.files && s.files.length) main.append(el('div', 'sub-files', s.files.join(' · ')));
+      if (s.children && s.children.length) {
+        const kids = el('ul', 'sub-kids');
+        for (const k of s.children) { const li = el('li', k.status); li.append(el('span', 'sub-id', k.id), el('span', null, k.desc), el('span', 'sub-state', SUB_STATUS[k.status] || k.status)); kids.append(li); }
+        main.append(kids);
+      }
       const who = el('div', 'sub-who');
       who.append(el('span', 'tag', s.agentName || s.agent), el('span', 'sub-state', s.fallbackFrom && s.status !== 'failed' ? (s.status === 'done' ? 'Listo · pasó de ' + s.fallbackFrom : 'Pasó de ' + s.fallbackFrom) : (SUB_STATUS[s.status] || s.status)));
       row.append(st, main, who);
@@ -1806,6 +1874,7 @@
       button('Línea de tiempo', 'btn ghost', () => post('task', {text: '/linea'})),
       button('Buscar actualizaciones', 'btn ghost', () => post('checkUpdates')),
       button('Reportar un problema', 'btn ghost', () => post('reportIssue')),
+      button('Automatizaciones', 'btn ghost', () => post('autoSetup')),
       button('Todos los ajustes', 'btn ghost', () => post('openSettings')));
     tl.append(tt);
     tl.append(el('div', 'muted small', 'Arkon ' + (d.version || '')));
@@ -2017,6 +2086,10 @@
         const hh = head(m, 'Resultado'); hh.firstChild.textContent = who;
         wrap.append(hh, card(m, 'Resumen de ' + who, false));
         if (m.steps && m.steps.length) wrap.append(stepsDetails(m));
+      } else if (m.role === 'auto') {
+        wrap.append(head(m, m.title || 'Automatización'), autoCard(m));
+      } else if (m.role === 'spec') {
+        wrap.append(head(m, ''), specCard(m));
       } else if (m.role === 'changes') {
         wrap.append(head(m, 'Revisión'), changesCard(m));
       } else if (m.role === 'setup') {

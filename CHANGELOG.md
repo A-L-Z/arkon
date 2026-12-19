@@ -1,5 +1,11 @@
 # Historial de cambios
 
+## 6.2.0 — Trabajar como un equipo profesional
+- **Modo Especificación** (selector de modo o `/spec <qué quieres>`): antes de programar, Claude escribe **requisitos** (historias y criterios de aceptación), luego el **diseño** y luego las **tareas** en orden. Apruebas o pides cambios en cada paso; después Codex hace las tareas una por una, con los requisitos y el diseño a la mano, y las va marcando en `tareas.md`. Si una falla, se pausa. Todo queda en `.arkon/specs/` y puedes editarlo a mano: Arkon siempre lee lo último. `/spec` sin texto retoma una.
+- **Modo Trabajo largo:** como Equipo, pero aprueba los planes solo, intenta más veces que pasen las pruebas y sigue con la cola. Se detiene a preguntarte cuando algo es delicado: borrar archivos, claves o `.env`, base de datos, publicar o hacer push, inicio de sesión o pagos, GitHub Actions, scripts que se ejecutan al instalar, o muchas líneas borradas.
+- **Automatizaciones** (`.arkon/automatizaciones.json`, botón en Ajustes): al guardar un archivo, revisar su seguridad, correr las pruebas o pedir una tarea a la IA; trabajar los **issues de GitHub con una etiqueta** (solo los de quien administra el repositorio): rama `arkon/issue-N`, cambios, PR y comentario en el issue; y avisar cuando **falla GitHub Actions** en tu rama, con un botón para arreglarlo. Como el archivo viene en el proyecto, no hace nada hasta que lo actives, y si cambia hay que activarlo de nuevo.
+- **Subagentes de subagentes:** una subtarea grande que toca varios archivos se divide otra vez y sus partes se hacen en paralelo (un nivel más). Se ve en el reparto del trabajo.
+
 ## 6.1.0 — Más cómodo y más confiable
 - **Buscar en la conversación:** Ctrl+F (o la lupa arriba del chat) resalta las coincidencias; Enter y Shift+Enter para moverte entre ellas.
 - **Editar una tarea de la cola:** botón *Editar*, o flecha arriba con el cuadro vacío. Vuelve al cuadro de texto con sus adjuntos.

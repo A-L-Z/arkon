@@ -588,3 +588,16 @@ svg.mm.hidden { display: none; }
 .findn { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 mark.hit { background: var(--vscode-editor-findMatchHighlightBackground, rgba(255,255,0,.25)); color: inherit; border-radius: 2px; }
 mark.hit.cur { background: var(--vscode-editor-findMatchBackground, rgba(255,160,0,.55)); }
+
+/* Especificación */
+.spec-tasks { list-style: none; margin: 6px 12px 10px; padding: 0; font-size: 12px; display: grid; gap: 3px; }
+.spec-tasks li { display: grid; grid-template-columns: 14px 1fr; gap: 6px; color: var(--muted); }
+.spec-tasks li.done { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--border); }
+.spec-tasks li.current { color: var(--fg); font-weight: 500; }
+.spec-tasks li.stopped { color: var(--fg); text-decoration: underline dotted; }
+.spec-check { text-align: center; }
+.card-warn { font-size: 12px; padding: 6px 12px; border-bottom: 1px solid var(--border); color: var(--fg); }
+.card-warn::before { content: '! '; font-weight: 600; }
+.sub-kids { list-style: none; margin: 4px 0 0; padding: 0 0 0 10px; border-left: 1px solid var(--border); font-size: 11px; display: grid; gap: 2px; }
+.sub-kids li { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; color: var(--muted); }
+.sub-kids li.running, .sub-kids li.done { color: var(--fg); }

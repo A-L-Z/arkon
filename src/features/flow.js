@@ -4,6 +4,10 @@ const {vscode, lang, COMMAND_HELP_EN, i18n, fs, os, path, crypto, ctx, Checkpoin
   skillsLib, gitLib, router, redact, mentionsLib, serversLib, verifyLib, errorsLib, setupLib, commitMsg, agentsLib, docsLib, voiceLib, isArkonEditor} = require('../shared');
 
 // Flujo principal: interpretar la petición, responder preguntas, planear con Claude y aprobar.
+const autoreview = require('../../lib/autoreview');
+/** "sigue", "continúa"… no abren una especificación nueva. */
+const resumeLike = text => /^(sigue|continua|continúa|otra vez|de nuevo)\b/i.test(String(text).trim());
+
 class FlowFeature {
   // ---------- flujo principal ----------
   localIntent(text) {
@@ -51,6 +55,7 @@ class FlowFeature {
       else if (['nuevo-proyecto', 'new-project', 'plantilla'].includes(name)) { await this.newProject(); return; }
       else if (['buscar', 'busca', 'search', 'encuentra'].includes(name)) { await this.searchProject(arg); return; }
       else if (['paralelo', 'paralela', 'parallel', 'bg'].includes(name)) { await this.runParallel(arg); return; }
+      else if (['spec', 'especificacion', 'especificación', 'requisitos'].includes(name)) { await this.specStart(arg); return; }
       else if (['pr', 'revisa-pr', 'review'].includes(name)) { await this.reviewPR(arg, true); return; }
       else if (['skill', 'skills'].includes(name)) { if (arg) await this.skillFromGit(arg); else this.showView('skills'); return; }
       else if (['conector', 'conectores', 'mcp'].includes(name)) { await this.connectorAdd(''); return; }
@@ -98,6 +103,11 @@ class FlowFeature {
     }
     let flow = this.flowMode;
     let model = cfg().get('claudeModel', 'sonnet');
+    // Especificación: requisitos → diseño → tareas antes de programar
+    if (flow === 'spec' && !resumeLike(text)) { await this.specStart(text); return; }
+    // Trabajo largo: como Equipo, pero sin pedirte aprobación salvo en lo delicado (revisión automática)
+    const longMode = flow === 'long';
+    if (longMode) flow = 'team';
     // Continuación de la tarea anterior: se retoma la sesión de Codex sin repetir contexto
     const resume = this.resumable();
     if (resume && this.isFollowUp(text) && flow !== 'approve' && !attached.length) {
@@ -164,7 +174,19 @@ class FlowFeature {
       await this.runCodex({...job, plan: null, skills: [], agent: 'codex'});
       return;
     }
-    if (ok && flow === 'auto' && this.pending) await this.approve(this.pending.id, true);
+    if (ok && flow === 'auto' && this.pending) {
+      if (longMode) {
+        const risks = autoreview.reviewPlan(this.pending.plan + '\n' + text);
+        if (risks.length) {
+          this.add('system', 'Revisión automática: este plan ' + risks.map(r => r.why).join('; ') + '. Revísalo y apruébalo si estás de acuerdo.', {kind: 'review', risks});
+          if (this.queue.length) this.queuePaused = true;
+          this.push();
+          return;
+        }
+        this.pending.long = true;
+      }
+      await this.approve(this.pending.id, true);
+    }
   }
 
   /** ¿El usuario vuelve sobre un problema que no se ha resuelto? */
@@ -461,6 +483,7 @@ class FlowFeature {
     this.pending = null; this.paused = false;
     if (!auto) this.add('system', 'Plan aprobado.');
     const executor = approved.images && approved.images.length ? 'codex' : this.agentFor('planExecutor');
+    if (!auto && this.flowMode === 'long') approved.long = true; // aprobado a mano en Trabajo largo: sigue con la revisión de cambios
     const pm = this.messages.find(x => x.role === 'plan' && x.planId === approved.id);
     await this.runCodex({...approved, agent: executor, planMsgId: pm ? pm.id : null});
   }

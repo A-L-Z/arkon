@@ -11,6 +11,24 @@ r={"hallazgos":[{"archivo":"src/rutas/creditos.js","linea":4,"gravedad":"alta","
 print(json.dumps({"type":"result","is_error":False,"result":json.dumps(r,ensure_ascii=False),"usage":{"input_tokens":3000,"output_tokens":200}}))
 PY
 exit 0; fi
+if echo "$in" | grep -q "CAMBIOS QUE PIDE EL USUARIO"; then
+python3 - <<'PY'
+import json
+print(json.dumps({"type":"result","is_error":False,"result":"# Requisitos: tienda revisada\n\n## Requisito 1: Ver productos con precio en pesos\n1. CUANDO entro ENTONCES el sistema DEBE mostrar precios en MXN","usage":{"input_tokens":300,"output_tokens":80}}))
+PY
+exit 0; fi
+if echo "$in" | grep -q "Escribe requisitos.md"; then
+python3 - <<'PY'
+import json
+print(json.dumps({"type":"result","is_error":False,"result":"```markdown\n# Requisitos: tienda\n\n## Introducción\nUna tienda simple.\n\n## Requisito 1: Ver productos\n**Historia:** Como cliente quiero ver productos.\n\n**Criterios de aceptación**\n1. CUANDO entro ENTONCES el sistema DEBE listar productos\n```","usage":{"input_tokens":400,"output_tokens":120}}))
+PY
+exit 0; fi
+if echo "$in" | grep -q "Escribe diseno.md"; then
+echo '{"type":"result","is_error":false,"result":"# Diseño\n\n## Resumen\nDos módulos.\n\n## Archivos\n- `src/uno.js` — crear\n- `src/dos.js` — crear","usage":{"input_tokens":500,"output_tokens":90}}'; exit 0; fi
+if echo "$in" | grep -q "Escribe tareas.md"; then
+echo '{"type":"result","is_error":false,"result":"# Tareas\n\n- [ ] 1. Crear src/uno.js con la lista (requisitos: 1.1)\n  - exporta productos\n- [ ] 2. Crear src/dos.js con los precios (requisitos: 1.1)","usage":{"input_tokens":500,"output_tokens":60}}'; exit 0; fi
+if echo "$in" | grep -q "DIVIDE SUBTAREA"; then
+echo '{"type":"result","is_error":false,"result":"{\"subtareas\":[{\"id\":\"S2.1\",\"tamano\":\"grande\",\"archivos\":[\"src/b1.js\"],\"depende\":[],\"descripcion\":\"Primera mitad\"},{\"id\":\"S2.2\",\"tamano\":\"grande\",\"archivos\":[\"src/b2.js\"],\"depende\":[],\"descripcion\":\"Segunda mitad\"}]}","usage":{"input_tokens":200,"output_tokens":60}}'; exit 0; fi
 if echo "$in" | grep -q "palabra OK"; then echo '{"type":"result","is_error":false,"result":"OK","usage":{"input_tokens":20,"output_tokens":2}}'; exit 0; fi
 if echo "$in" | grep -q "SUBTAREAS:"; then
 python3 - <<'PY'

@@ -150,5 +150,11 @@
   "config.localVisionModel": "Local vision model (e.g. moondream) that describes screenshots for the local AI. Empty = no vision.",
   "config.localVisualRetries": "Visual fix rounds for the local AI using what the Eyes detect.",
   "config.backgroundEngine": "Each project's tasks run in a separate process (engine) that keeps working even if you close the project or the editor, so you can switch projects from Home without stopping them.",
-  "cmd.reportIssue": "Report a problem"
+  "cmd.reportIssue": "Report a problem",
+  "duoAI.flowMode.enumDescriptions.5": "Long run: like Team, but approves plans on its own and keeps going through the queue; it stops and asks when something is sensitive (deleting files, keys, database, publishing, payments, CI).",
+  "duoAI.flowMode.enumDescriptions.6": "Spec: before coding, Claude writes requirements, design and tasks (you approve each); then Codex does the tasks one by one.",
+  "cmd.automations": "Project automations",
+  "cmd.spec": "Project specs",
+  "config.automationPollMs": "How often GitHub is checked for automations (labeled issues and Actions failures), in milliseconds.",
+  "config.nestedSubtasks": "Subagents: a large subtask that touches several files is split again into parts done in parallel (one more level)."
 }

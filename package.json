@@ -2,7 +2,7 @@
   "name": "duo-ai-local",
   "displayName": "Arkon",
   "description": "%description%",
-  "version": "6.4.0",
+  "version": "6.4.1",
   "publisher": "local-duo",
   "license": "MIT",
   "icon": "images/icon.png",

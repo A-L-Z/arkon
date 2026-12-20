@@ -560,7 +560,7 @@ class Arkon {
     if (!checks.length) { this.notice('No encontré pruebas ni compilación que ejecutar (test, typecheck, build o lint en package.json).'); return; }
     const token = ++this.runId;
     this.state = 'running'; this.startedAt = Date.now(); this.progress = 'Verificando: ' + checks.map(c => c.label).join(' · '); this.push();
-    const v = await verifyLib.run(checks, {cancelled: () => token !== this.runId, onSpawn: ch => { this.process = ch; this.procs.add(ch); }});
+    const v = await verifyLib.run(checks, {cancelled: () => token !== this.runId, onSpawn: ch => { this.process = ch; this.procs.add(ch); ch.on('exit', () => this.procs.delete(ch)); }});
     this.procs.clear(); this.process = null;
     if (token !== this.runId) return;
     this.state = 'idle'; this.progress = '';

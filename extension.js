@@ -57,6 +57,7 @@ function activate(context) {
   if (isArkonEditor()) setTimeout(async () => {
     const run = c => Promise.resolve(vscode.commands.executeCommand(c)).catch(() => {});
     // Sin proyecto abierto: la pantalla de inicio de Arkon (saludo y tus proyectos)
+    try { await provider.editorDefaults(); } catch {}
     if (!(vscode.workspace.workspaceFolders || []).length && vscode.workspace.getConfiguration('duoAI').get('homeOnStartup', true) !== false) { await provider.homeOnStartup(); return; }
     if ((vscode.workspace.workspaceFolders || []).length) await run('workbench.view.explorer');
     await run('workbench.view.extension.arkon');

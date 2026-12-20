@@ -279,7 +279,22 @@ class HomeFeature {
   }
 
   /** Al arrancar: en el editor Arkon, sin carpeta abierta, se muestra el inicio en lugar de la bienvenida de VSCodium. */
+  /**
+   * Aspecto de editor tipo Zed, una sola vez (si después lo cambias, se respeta):
+   * el menú (File, Edit, Selection…) se vuelve un solo botón ☰ en la barra de título.
+   */
+  async editorDefaults() {
+    if (!isArkonEditor() || this.context.globalState.get('arkon.menuBarSet')) return;
+    try {
+      const win = vscode.workspace.getConfiguration('window');
+      const cur = win.inspect ? win.inspect('menuBarVisibility') : null;
+      if (!cur || cur.globalValue === undefined) await win.update('menuBarVisibility', 'compact', vscode.ConfigurationTarget.Global);
+    } catch {}
+    await this.context.globalState.update('arkon.menuBarSet', true);
+  }
+
   async homeOnStartup() {
+    try { await this.editorDefaults(); } catch {}
     if (!isArkonEditor() || cfg().get('homeOnStartup', true) === false) return;
     // La bienvenida genérica del editor se apaga una sola vez (el usuario puede volver a activarla)
     if (!this.context.globalState.get('arkon.startupEditorSet')) {

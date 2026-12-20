@@ -128,8 +128,13 @@ const view = {
 arkon.view = view;
 
 // ---------- estado para el Inicio y avisos ----------
+/** Procesos que de verdad siguen corriendo (los que ya terminaron se quitan de la lista). */
+function liveProcs() {
+  for (const ch of arkon.procs) if (ch.exitCode !== null || ch.signalCode !== null || ch.killed) arkon.procs.delete(ch);
+  return arkon.procs.size;
+}
 function busyNow() {
-  return arkon.busy || arkon.draining || (arkon.queue.length > 0 && !arkon.queuePaused) || (arkon.parallelRunning || 0) > 0 || arkon.procs.size > 0 || waiting.size > 0;
+  return arkon.busy || arkon.draining || (arkon.queue.length > 0 && !arkon.queuePaused) || (arkon.parallelRunning || 0) > 0 || liveProcs() > 0 || waiting.size > 0;
 }
 function tickStatus() { try { arkon.windowTick(); } catch {} }
 const doneFile = path.join(P.motorDir(storage), hash + '.terminado.json');

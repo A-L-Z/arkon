@@ -1,5 +1,9 @@
 # Historial de cambios
 
+## 6.4.1
+- **Barra de arriba más limpia en el editor Arkon:** File, Edit, Selection, View… se juntan en un solo botón de menú (☰), como en Zed. Se aplica una vez; si prefieres el menú completo: Ajustes › `window.menuBarVisibility` › `classic`.
+- **El motor ya no se queda prendido sin razón:** al revisar las pruebas de un proyecto, el motor seguía contando esos procesos aunque ya hubieran terminado, y el proyecto aparecía en el Inicio como *En segundo plano · Listo* para siempre. Ahora se apaga solo cuando de verdad no tiene trabajo.
+
 ## 6.4.0 — Documentación y comunidad
 - **Página de Arkon** ([a-l-z.github.io/arkon](https://a-l-z.github.io/arkon/)): descargas para Windows, Mac y Linux que siempre apuntan a la última versión, primeros pasos, qué hace, privacidad y cómo abrir los instaladores sin firma.
 - **Comunidad:** plantillas para reportar errores e ideas (con el informe sin datos personales de *Reportar un problema*), plantilla de pull request, guía para colaborar (`CONTRIBUTING.md`), hoja de ruta pública (`ROADMAP.md`) y Discussions para dudas.

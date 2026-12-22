@@ -6,6 +6,11 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1};
 // Funciones puras (siempre)
 ok(eyes.isVisualChange(['src/App.tsx']) && eyes.isVisualChange(['styles/main.css']) && !eyes.isVisualChange(['server/api.js','README.md','src/a.test.js']),'detecta qué cambios afectan a lo que se ve');
 ok(eyes.pickTarget(process.env.PROJ,[{port:5173,url:'http://localhost:5173'}]).url==='http://localhost:5173','prefiere el servidor que esté corriendo');
+{const os=require('os');const d=fs.mkdtempSync(path.join(os.tmpdir(),'ojos-pick-'));fs.writeFileSync(path.join(d,'index.html'),'<p>i');fs.writeFileSync(path.join(d,'arkon.html'),'<p>a');
+ok(eyes.pickTarget(d,[],['styles.css','arkon.html']).file==='arkon.html','abre la página en la que se trabajó, no index.html');
+ok(eyes.pickTarget(d,[],['falta.html']).file==='index.html' && eyes.pickTarget(d,[]).file==='index.html','sin página válida, vuelve a index.html');
+ok(eyes.pickTarget(d,[],['../fuera.html']).file==='index.html','no abre páginas fuera del proyecto');
+ok(eyes.htmlMentions('Mejora @arkon.html @styles.css y docs/guia.html').join()==='arkon.html,docs/guia.html','lee las páginas mencionadas en la tarea');}
 const rp=eyes.reviewPrompt({task:'x',url:'u',issues:[{kind:'Red',text:'404 logo.png'}],reference:true});
 ok(/404 logo\.png/.test(rp) && /REFERENCIA/.test(rp) && /VISUAL OK/.test(rp),'el texto de revisión lleva errores, referencia y la respuesta esperada');
 const browser=eyes.findBrowser();

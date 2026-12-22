@@ -18,9 +18,27 @@ class EyesFeature {
     return eyesLib.findBrowser();
   }
 
+  /**
+   * Páginas que conviene abrir, en orden: las .html que cambiaron, las que se mencionan en la tarea
+   * y la que está abierta en el editor. Así Ojos mira la página en la que se trabajó y no siempre index.html.
+   */
+  eyesPrefer(job, files) {
+    const out = [];
+    for (const f of (files || [])) if (f && f.path && f.status !== 'D' && /\.html?$/i.test(f.path)) out.push(f.path);
+    if (job) out.push(...eyesLib.htmlMentions([job.task, job.mentionsText, job.plan].filter(Boolean).join('\n')));
+    try {
+      const ed = vscode.window.activeTextEditor;
+      const fp = ed && ed.document && ed.document.uri && ed.document.uri.fsPath;
+      if (fp && this.project && /\.html?$/i.test(fp)) out.push(path.relative(this.project, fp));
+    } catch {}
+    return [...new Set(out)];
+  }
+
+  eyesTarget(job, files) { return eyesLib.pickTarget(this.project, this.servers, this.eyesPrefer(job, files)); }
+
   /** Captura el proyecto. label: 'antes' | 'después' | 'corrección N' | 'vista'. Devuelve null si no hay qué abrir. */
-  async eyesCapture(label, url) {
-    const target = url ? {url, kind: 'url'} : eyesLib.pickTarget(this.project, this.servers);
+  async eyesCapture(label, url, job, files) {
+    const target = url ? {url, kind: 'url'} : this.eyesTarget(job, files);
     if (!target) return null;
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const dir = path.join(this.attachDir, 'ojos-tmp-' + id);
@@ -100,8 +118,8 @@ class EyesFeature {
 
   /** Antes de que la IA toque nada: captura de cómo está ahora (solo si hay qué abrir y la tarea es visual). */
   async eyesBefore(job) {
-    if (!this.eyesWanted(job, null) || !eyesLib.pickTarget(this.project, this.servers) || !this.eyesBrowser()) return null;
-    try { return await this.eyesCapture('antes'); } catch { return null; }
+    if (!this.eyesWanted(job, null) || !this.eyesTarget(job) || !this.eyesBrowser()) return null;
+    try { return await this.eyesCapture('antes', undefined, job); } catch { return null; }
   }
 
   /**
@@ -117,7 +135,10 @@ class EyesFeature {
       }
       return '';
     }
-    if (!eyesLib.pickTarget(this.project, this.servers)) return '';
+    if (!this.eyesTarget(job, files)) return '';
+    // Misma página que la captura de "antes", salvo que la IA haya cambiado otra .html
+    const changedHtml = files.some(f => f.status !== 'D' && /\.html?$/i.test(f.path));
+    const sameUrl = before && before.url && before.kind === 'static' && !changedHtml ? before.url : undefined;
     const localEyes = this.useLocalAgent && this.useLocalAgent(job);
     const retries = localEyes ? Math.max(0, Math.min(2, cfg().get('localVisualRetries', 1))) : this.privateMode ? 0 : Math.max(0, Math.min(3, cfg().get('visualRetries', 1)));
     const refs = (job.images || []).filter(i => i && i.path && fs.existsSync(i.path));
@@ -127,7 +148,7 @@ class EyesFeature {
       this.progress = round === 0 ? 'Revisando cómo se ve (escritorio, tableta y móvil)…' : 'Revisando la corrección visual…';
       this.post({type: 'progress', text: this.progress});
       let shot;
-      try { shot = await this.eyesCapture(round === 0 ? 'después' : 'corrección ' + round); }
+      try { shot = await this.eyesCapture(round === 0 ? 'después' : 'corrección ' + round, sameUrl, job, files); }
       catch (e) { this.notice('No se pudo revisar visualmente: ' + String(e.message || e).slice(0, 200)); return fixResult; }
       if (token !== this.runId || !shot) return fixResult;
       this.add('vista', '', {...shot, before: round === 0 && before ? before : null});
@@ -172,7 +193,7 @@ class EyesFeature {
   async eyesLook(arg) {
     if (!this.project) { this.notice('Selecciona un proyecto primero.'); return; }
     const url = /^(https?:\/\/|file:\/\/)\S+$/i.test(arg || '') ? arg : (/^:?\d{2,5}$/.test(arg || '') ? 'http://localhost:' + arg.replace(':', '') : '');
-    if (!url && !eyesLib.pickTarget(this.project, this.servers)) {
+    if (!url && !this.eyesTarget(null)) {
       // Sin interfaz web: se ejecuta el programa y se muestra su salida
       const cmd = runcheck.detectCommand(this.project, cfg().get('runCheckCommand', ''));
       if (cmd) { await this.eyesTerminal(cmd); return; }

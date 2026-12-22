@@ -620,3 +620,16 @@ mark.hit.cur { background: var(--vscode-editor-findMatchBackground, rgba(255,160
 .prc.reply { margin-left: 54px; }
 .prc-top { display: flex; align-items: center; gap: 6px; color: var(--muted); margin-bottom: 2px; }
 .prc-tools { margin-left: auto; display: flex; gap: 2px; }
+
+/* A la par con GitHub */
+.branch .sync-n { font: 10.5px var(--mono); color: var(--fg); margin-left: 2px; }
+.syncbar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: 12px; flex-wrap: wrap; }
+.syncbar .sync-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.syncbar.behind .sync-dot, .syncbar.diverged .sync-dot { background: var(--fg); }
+.syncbar .sync-text { flex: 1; min-width: 120px; color: var(--muted); }
+.syncbar .sync-btn { border: 1px solid var(--border); background: transparent; color: var(--fg); border-radius: 5px; padding: 2px 10px; font-size: 12px; cursor: pointer; }
+.syncbar .sync-btn.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); border-color: transparent; }
+.syncbar .sync-btn.ghost { color: var(--muted); }
+.syncbar .sync-btn.close { padding: 2px 7px; }
+.syncbar .sync-btn:hover { border-color: var(--fg); color: var(--fg); }
+.syncbar .sync-btn.primary:hover { background: var(--vscode-button-hoverBackground); color: var(--vscode-button-foreground); }

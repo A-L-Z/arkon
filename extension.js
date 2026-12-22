@@ -48,6 +48,7 @@ function activate(context) {
   // En el editor Arkon: con un proyecto abierto se muestran sus archivos (a la derecha) y el chat (a la izquierda).
   // Varias ventanas: cada una avisa qué proyecto tiene y qué está haciendo (lo muestra el Inicio)
   try { provider.windowsWatch(); } catch {}
+  try { provider.syncWatch(); } catch {}
   sub({dispose: () => { try { clearInterval(provider._winTimer); provider.windows.remove(); } catch {} }});
   // Se volvió al Inicio con el botón (en VS Code u otros editores): el Inicio se abre en la ventana vacía
   if (!isArkonEditor() && !(vscode.workspace.workspaceFolders || []).length && Date.now() - (context.globalState.get('arkon.homeNext', 0) || 0) < 120000) {

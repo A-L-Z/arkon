@@ -2093,6 +2093,31 @@
     });
   }
 
+  // ---------- a la par con GitHub ----------
+  function renderSyncBar() {
+    const bar = $('syncbar');
+    if (!bar) return;
+    const sy = snap.sync;
+    const show = !!sy && !!snap.projectPath && !(snap.github && snap.github.online) && (sy.working || (sy.state !== 'synced' && !(sy.hidden && !sy.remote)));
+    bar.classList.toggle('hidden', !show);
+    if (!show) { bar.replaceChildren(); return; }
+    const key = JSON.stringify(sy);
+    if (bar.dataset.key === key) return;
+    bar.dataset.key = key;
+    bar.replaceChildren();
+    bar.className = 'syncbar ' + sy.state;
+    const label = sy.working ? ({publish: 'Subiendo a GitHub…', pull: 'Trayendo los cambios…', push: 'Enviando tus commits…', sync: 'Sincronizando…'}[sy.working] || 'Consultando GitHub…') : sy.text;
+    bar.append(el('span', 'sync-dot'), el('span', 'sync-text', label));
+    if (sy.working) return;
+    const act = (text, what, cls, title) => { const b = el('button', 'sync-btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; if (title) b.title = title; b.addEventListener('click', () => post('sync', {what})); bar.append(b); };
+    if (!sy.remote) act('Subir a GitHub', 'publish', 'primary', 'Crea el repositorio en tu cuenta y sube este proyecto');
+    else if (sy.state === 'behind') act('Traer cambios', 'pull', 'primary', 'Trae lo nuevo de GitHub sin perder lo tuyo');
+    else if (sy.state === 'ahead') act('Enviar', 'push', 'primary', 'Sube tus commits a GitHub');
+    else if (sy.state === 'diverged') act('Sincronizar', 'sync', 'primary', 'Trae lo nuevo de GitHub y después envía lo tuyo');
+    if (!sy.remote) { const x = el('button', 'sync-btn ghost close', '×'); x.type = 'button'; x.title = 'No mostrar esto en este proyecto'; x.setAttribute('aria-label', x.title); x.addEventListener('click', () => post('sync', {what: 'hide'})); bar.append(x); }
+    if (sy.remote) act(sy.auto ? 'Siempre a la par ✓' : 'Siempre a la par', sy.auto ? 'auto-off' : 'auto-on', 'ghost', sy.auto ? 'Arkon trae y envía los cambios solo. Pulsa para desactivarlo.' : 'Arkon revisa GitHub cada 5 minutos, trae lo nuevo y envía tus commits solo');
+  }
+
   // ---------- render ----------
   function render(force) {
     const d = snap, box = $('thread');
@@ -2104,7 +2129,12 @@
       : d.projectPath + ' — cambiar proyecto';
     const br = $('branch');
     br.replaceChildren();
-    if (d.git && d.git.isRepo && d.git.branch) { br.append(icon('branch'), el('span', null, d.git.branch)); br.title = 'Rama actual'; }
+    if (d.git && d.git.isRepo && d.git.branch) {
+      br.append(icon('branch'), el('span', null, d.git.branch)); br.title = 'Rama actual';
+      const sy = d.sync;
+      if (sy && sy.remote && (sy.ahead || sy.behind)) { br.append(el('span', 'sync-n', (sy.ahead ? '↑' + sy.ahead : '') + (sy.behind ? (sy.ahead ? ' ' : '') + '↓' + sy.behind : ''))); br.title = 'Rama actual · ' + sy.text; }
+    }
+    renderSyncBar();
     view = d.view === 'skills' ? 'skills' : d.view === 'github' ? 'github' : 'chat';
     document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
     $('thread').classList.toggle('hidden', view !== 'chat');

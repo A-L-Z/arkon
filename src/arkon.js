@@ -158,6 +158,7 @@ class Arkon {
     if (!this.project) return;
     this.gitInfo = await gitLib.info(this.project);
     this.push();
+    if (this.syncRefresh) this.syncRefresh(false).catch(() => {});
   }
 
   // ---------- consumo ----------
@@ -291,6 +292,7 @@ class Arkon {
       skills: this.activeView === 'skills' || this.skillsCache ? this.skills().map(s => ({id: s.id, name: s.name, description: s.description, source: s.source, enabled: s.enabled, removable: s.removable})) : [],
       memorySize: (ctx.readMemory(this.memoryFile) || '').length,
       git: this.gitInfo,
+      sync: this.syncInfo ? {state: this.syncInfo.state, text: this.syncInfo.text, ahead: this.syncInfo.ahead, behind: this.syncInfo.behind, dirty: this.syncInfo.dirty, github: this.syncInfo.github, remote: !!this.syncInfo.remote, auto: !!this.syncInfo.auto, hidden: !!this.syncInfo.hidden, working: this.syncWorking || ''} : null,
       servers: this.servers, serversRunning: this.serverTerminals.length > 0, lan: serversLib.lanAddress(),
       verify: cfg().get('verifyCommand', 'auto'), verifyRetries: cfg().get('verifyRetries', 2),
       route: this.route,
@@ -512,6 +514,7 @@ class Arkon {
         case 'acceptAll': this.acceptAll(m.msgId); break;
         case 'revertAll': await this.revertAll(m.msgId); break;
         case 'gitOpen': await this.gitForm(); break;
+        case 'sync': await this.syncDo(String(m.what || 'check')); break;
         case 'gitSubmit': await this.gitSubmit(m); break;
         case 'gitCancel': { const g = this.msg(m.msgId); if (g) { g.status = 'cancelled'; this.save(); } break; }
         case 'skillToggle': this.skillToggle(m.id); break;
@@ -622,7 +625,7 @@ class Arkon {
 
 }
 
-const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models', 'parallel', 'search', 'map', 'ship', 'local', 'shield', 'github', 'home', 'report', 'spec', 'automations', 'prs', 'acpui'];
+const FEATURES = ['agents', 'flow', 'codex', 'servers', 'process', 'review', 'composer', 'git', 'project', 'html', 'eyes', 'connect', 'models', 'parallel', 'search', 'map', 'ship', 'local', 'shield', 'github', 'home', 'report', 'spec', 'automations', 'prs', 'acpui', 'sync'];
 for (const name of FEATURES) {
   const Feature = require('./features/' + name);
   for (const [key, d] of Object.entries(Object.getOwnPropertyDescriptors(Feature.prototype))) {

@@ -59,3 +59,10 @@ button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-off
 .status.ready .dot { background: var(--vscode-testing-iconPassed, #73c991); }
 @keyframes pulso { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .status.working .dot { animation: none; } }
+
+/* A la par con GitHub */
+.sync { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.sync .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.sync.behind, .sync.diverged { color: var(--fg); }
+.sync.behind .dot, .sync.diverged .dot { background: var(--fg); }
+.sync.synced .dot { background: var(--vscode-testing-iconPassed, #73c991); }

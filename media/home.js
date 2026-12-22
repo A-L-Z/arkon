@@ -11,14 +11,18 @@
       withGh: 'Con GitHub CLI', withPat: 'Con un token', loading: 'Cargando tus repositorios…', today: 'hoy', yesterday: 'ayer', days: d => 'hace ' + d + ' días', months: m => 'hace ' + m + (m === 1 ? ' mes' : ' meses'), years: y => 'hace ' + y + (y === 1 ? ' año' : ' años'),
       hint: 'Escribe para buscar · Enter abre el primero', more: n => 'y ' + n + ' más: usa la búsqueda',
       openNow: 'Activos ahora', go: 'Ir', thisWin: 'Esta ventana', working: 'Trabajando', planReady: 'Plan listo para aprobar', needsHelp: 'Necesita tu ayuda', ready: 'Listo', newWin: 'Se abre en otra ventana: este proyecto sigue trabajando',
-      background: 'En segundo plano', otherWin: 'En otra ventana', needsAnswer: 'Necesita tu respuesta', finished: 'Terminó', finishedErr: 'Terminó con problemas'},
+      background: 'En segundo plano', otherWin: 'En otra ventana', needsAnswer: 'Necesita tu respuesta', finished: 'Terminó', finishedErr: 'Terminó con problemas',
+      sync: {local0: () => 'Sin subir a GitHub', ahead0: () => 'Sin subir a GitHub', synced: () => 'Al día con GitHub', behind: s => s.behind + (s.behind === 1 ? ' cambio nuevo en GitHub' : ' cambios nuevos en GitHub'), ahead: s => s.ahead ? s.ahead + (s.ahead === 1 ? ' commit por enviar' : ' commits por enviar') : 'Rama sin subir', diverged: s => s.ahead + ' por enviar · ' + s.behind + ' por traer'},
+      syncing: 'Sincronizando…', autoOn: 'siempre a la par', publish: 'Subir a GitHub', publishTip: 'Crea el repositorio en tu cuenta y sube este proyecto', pull: 'Traer cambios', pullTip: 'Trae lo nuevo de GitHub sin perder lo tuyo', push: 'Enviar', pushTip: 'Sube tus commits a GitHub', syncBoth: 'Sincronizar', syncTip: 'Trae lo nuevo de GitHub y después envía lo tuyo'},
     en: {ask: 'Which project are we working on today?', search: 'Search projects…', local: 'On your computer', gh: 'On GitHub', open: 'Open', online: 'Open online', clone: 'Clone',
       openFolder: 'Open folder', newProject: 'New project', newRepo: 'New repository', remote: 'Server (SSH)', all: 'All', mine: 'Mine', priv: 'Private', ro: 'Read-only', archived: 'Archived',
       onDisk: 'On your computer', none: 'No projects here yet.', noMatch: 'Nothing matches the search.', connect: 'Connect GitHub to see all your repositories and your organizations\' here.',
       withGh: 'With GitHub CLI', withPat: 'With a token', loading: 'Loading your repositories…', today: 'today', yesterday: 'yesterday', days: d => d + ' days ago', months: m => m + (m === 1 ? ' month ago' : ' months ago'), years: y => y + (y === 1 ? ' year ago' : ' years ago'),
       hint: 'Type to search · Enter opens the first one', more: n => n + ' more: use search',
       openNow: 'Active now', go: 'Go', thisWin: 'This window', working: 'Working', planReady: 'Plan ready to approve', needsHelp: 'Needs your help', ready: 'Ready', newWin: 'Opens in another window: this project keeps working',
-      background: 'In the background', otherWin: 'In another window', needsAnswer: 'Needs your answer', finished: 'Finished', finishedErr: 'Finished with problems'}
+      background: 'In the background', otherWin: 'In another window', needsAnswer: 'Needs your answer', finished: 'Finished', finishedErr: 'Finished with problems',
+      sync: {local0: () => 'Not on GitHub yet', ahead0: () => 'Not on GitHub yet', synced: () => 'Up to date with GitHub', behind: s => s.behind + (s.behind === 1 ? ' new change on GitHub' : ' new changes on GitHub'), ahead: s => s.ahead ? s.ahead + (s.ahead === 1 ? ' commit to send' : ' commits to send') : 'Branch not pushed', diverged: s => s.ahead + ' to send · ' + s.behind + ' to bring'},
+      syncing: 'Syncing…', autoOn: 'always in sync', publish: 'Upload to GitHub', publishTip: 'Creates the repository in your account and uploads this project', pull: 'Get changes', pullTip: 'Brings what is new on GitHub without losing yours', push: 'Send', pushTip: 'Uploads your commits to GitHub', syncBoth: 'Sync', syncTip: 'Brings what is new on GitHub, then sends yours'}
   };
   const L = () => T[(data && data.lang) || 'es'];
 
@@ -56,6 +60,7 @@
     return e;
   }
 
+  function syncText(sy) { const f = L().sync[sy.state + (sy.remote ? '' : '0')] || L().sync[sy.state]; return typeof f === 'function' ? f(sy) : sy.text; }
   function matches(text) { const q = query.trim().toLowerCase(); return !q || text.toLowerCase().includes(q); }
 
   function render() {
@@ -132,9 +137,20 @@
       const name = el('div', 'rname', p.name);
       info.append(name);
       const st = statusEl(p.open); if (st) info.append(st);
+      const sy = p.sync;
+      if (sy) { const se = el('span', 'sync ' + sy.state); se.append(el('span', 'dot'), el('span', null, sy.working ? l.syncing : syncText(sy) + (sy.auto ? ' · ' + l.autoOn : ''))); info.append(se); }
       info.append(el('div', 'meta', [p.home, p.github ? 'github.com/' + p.github : '', ago(p.at)].filter(Boolean).join(' · ')));
       const go = btn(p.open && (p.open.self || p.open.inWindow) ? l.go : l.open, 'primary', () => vscode.postMessage({type: 'openLocal', path: p.path}));
-      r.append(info, go);
+      const ra = el('div', 'ra');
+      const sact = (text, what, title) => ra.append(btn(text, 'ghost', e => { e.stopPropagation(); vscode.postMessage({type: 'sync', path: p.path, what}); }, title));
+      if (sy && !sy.working) {
+        if (!sy.remote) sact(l.publish, 'publish', l.publishTip);
+        else if (sy.state === 'behind') sact(l.pull, 'pull', l.pullTip);
+        else if (sy.state === 'ahead') sact(l.push, 'push', l.pushTip);
+        else if (sy.state === 'diverged') sact(l.syncBoth, 'sync', l.syncTip);
+      }
+      ra.append(go);
+      r.append(info, ra);
       r.addEventListener('dblclick', () => go.click());
       s1.append(r);
     }

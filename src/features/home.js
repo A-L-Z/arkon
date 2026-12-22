@@ -197,12 +197,19 @@ class HomeFeature {
     return {
       type: 'home', lang: en ? 'en' : 'es', greeting: greeting(new Date(), en), name: first, fullName, user: s.user || '', signedIn: !!s.user,
       loading: !!s.loading, error: s.error || '',
-      local: local.map(p => ({...p, home: p.path.startsWith(os.homedir()) ? '~' + p.path.slice(os.homedir().length) : p.path, open: st(openBy.get(p.path))})),
+      local: local.map((p, i) => ({...p, sync: i < 30 ? this.homeSyncView(p.path) : null, home: p.path.startsWith(os.homedir()) ? '~' + p.path.slice(os.homedir().length) : p.path, open: st(openBy.get(p.path))})),
       open: open.map(w => ({id: w.id, name: w.name, path: w.path, full: w.full, online: w.online, home: w.path && w.path.startsWith(os.homedir()) ? '~' + w.path.slice(os.homedir().length) : (w.full || w.path), ...st(w)})).sort((a, b) => (b.state !== 'idle' || !!b.needs) - (a.state !== 'idle' || !!a.needs)),
       repos: (s.repos || []).map(r => ({full: r.full, owner: r.owner, name: r.name, private: r.private, description: r.description, language: r.language, pushedAt: r.pushedAt, canPush: r.canPush, archived: r.archived, local: clones.get(r.full.toLowerCase()) || '', open: st(openBy.get('gh:' + r.full) || openBy.get(clones.get(r.full.toLowerCase())))})),
       inProject: this.hasWorkspace(),
       version: require('../../package.json').version
     };
+  }
+
+  /** Lo que el Inicio muestra del estado frente a GitHub. */
+  homeSyncView(dir) {
+    const s = this.homeSyncOf ? this.homeSyncOf(dir) : null;
+    if (!s) return null;
+    return {state: s.state, text: s.text, ahead: s.ahead || 0, behind: s.behind || 0, remote: !!s.remote, github: s.github || '', auto: this.isAutoSync(dir), working: this.syncWorking && this._syncDir === dir ? this.syncWorking : ''};
   }
 
   async homePush() {
@@ -263,6 +270,7 @@ class HomeFeature {
         break;
       }
       case 'newProject': await this.newProject(); break;
+      case 'sync': await this.syncDo(String(m.what || 'check'), String(m.path || '')); break;
       case 'remote': await require('../remote').openRemote(); break;
       case 'newRepo': await this.githubNewRepo(); await this.homePush(); break;
       case 'signIn': await this.githubSignIn(String(m.method || 'gh')); await this.homePush(); break;

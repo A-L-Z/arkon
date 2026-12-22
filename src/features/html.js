@@ -21,6 +21,7 @@ class HtmlFeature {
   <button class="iconbtn findbtn" id="findbtn" title="Buscar en la conversación (Ctrl+F)"><span class="ico" data-icon="search"></span></button>
   <nav class="seg" aria-label="Vista"><button data-view="chat" class="active">Chat</button><button data-view="skills">Ajustes</button></nav>
 </div>
+<div class="syncbar hidden" id="syncbar"></div>
 <div class="findbar hidden" id="findbar" role="search"><input id="findq" type="search" placeholder="Buscar en la conversación" aria-label="Buscar en la conversación"><span class="findn" id="findn"></span><button class="tool" id="findprev" title="Anterior (Enter)">↑</button><button class="tool" id="findnext" title="Siguiente (Shift+Enter)">↓</button><button class="tool" id="findclose" title="Cerrar (Esc)">×</button></div>
 <main class="thread" id="thread" aria-live="polite"></main>
 <main class="panel hidden" id="panel"></main>

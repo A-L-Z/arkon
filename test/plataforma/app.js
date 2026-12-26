@@ -24,7 +24,7 @@ const shot = async name => { try { await page.screenshot({path: path.join(outDir
 const allText = async () => { const out = []; for (const f of page.frames()) { try { const t = await f.evaluate(() => document.body ? document.body.innerText : ''); if (t.trim()) out.push(t.trim()); } catch {} } return out.join('\n----\n'); };
 const findButton = async re => { for (const f of page.frames()) { try { const b = f.locator('button, a.monaco-button, .monaco-button, [role=button]').filter({hasText: re}).first(); if (await b.count() && await b.isVisible()) return b; } catch {} } return null; };
 const waitButton = async (re, ms) => { const end = Date.now() + ms; while (Date.now() < end) { const b = await findButton(re); if (b) return b; await sleep(500); } return null; };
-const toasts = async () => page.evaluate(() => [...document.querySelectorAll('.notification-toast, .monaco-dialog-box')].map(e => e.innerText.replace(/\s+/g, ' ')));
+const toasts = async () => page.evaluate(() => [...document.querySelectorAll('.notification-toast, .monaco-dialog-box')].map(e => e.innerText.replace(/\s+/g, ' ').replace(/[A-Z0-9]{4}-[A-Z0-9]{4}/g, 'XXXX-XXXX')));
 const command = async title => { await page.keyboard.press('F1'); await sleep(800); await page.keyboard.type(title, {delay: 10}); await sleep(1200); await page.keyboard.press('Enter'); await sleep(2500); };
 
 /** Permitir → código de un solo uso → abrir el navegador (y se cancela, porque aquí nadie lo autoriza). */
@@ -32,13 +32,15 @@ async function browserStep(name) {
   const allow = await waitButton(/^\s*(Allow|Permitir)\s*$/, 5000);
   if (allow) { log(name + ': pide permiso para usar GitHub'); await allow.click(); }
   const cont = await waitButton(/Continue to Browser|Continuar/i, 15000);
-  log('avisos:', (await toasts()).map(x => x.replace(/[A-Z0-9]{4}-[A-Z0-9]{4}/g, 'XXXX-XXXX')));
+  log('avisos:', await toasts());
   if (!cont) { await shot(name + '-sin-codigo'); return false; }
   await cont.click(); await sleep(5000); await shot(name + '-navegador');
-  log(name + ' después de continuar:', (await toasts()).map(x => x.replace(/[A-Z0-9]{4}-[A-Z0-9]{4}/g, 'XXXX-XXXX')));
+  log(name + ' después de continuar:', await toasts());
+  const open = await waitButton(/^\s*(Open|Abrir)\s*$/, 2000);
+  if (open) { log(name + ': pide confirmar que se abra github.com'); await open.click(); await sleep(7000); }
   const ps = require('child_process').spawnSync(process.platform === 'win32' ? 'tasklist' : 'ps', process.platform === 'win32' ? [] : ['-axo', 'comm'], {encoding: 'utf8'}).stdout || '';
   log(name + ' navegadores abiertos:', [...new Set(ps.split('\n').map(l => (l.match(/(chrome|msedge|firefox|Safari)(\.exe)?/i) || [])[0]).filter(Boolean))]);
-  const cancel = await waitButton(/^\s*(Cancel|Cancelar)\s*$/, 3000); if (cancel) await cancel.click();
+  for (let i = 0; i < 3; i++) { const cancel = await waitButton(/^\s*(Cancel|Cancelar)\s*$/, 2500); if (!cancel) break; await cancel.click(); await sleep(1000); }
   await sleep(1500);
   const no = await waitButton(/^\s*No\s*$/, 1500); if (no) await no.click();
   return true;
@@ -75,7 +77,7 @@ async function browserStep(name) {
     log(b ? 'OK botón del navegador a la vista' : 'FALLA no se ve el botón del navegador');
     if (b) {
       const before = await allText();
-      await b.click(); await sleep(12000); await shot('con-el-editor'); log('avisos:', await toasts());
+      await b.click(); await sleep(4000); await shot('con-el-editor'); log('avisos:', await toasts());
       log('texto nuevo:', (await allText()).split('\n').filter(l => l.trim() && !before.includes(l)).slice(0, 12));
       const ok2 = await browserStep('panel'); log(ok2 ? 'OK desde el panel aparece el código de GitHub' : 'FALLA desde el panel no aparece el código ni se abre el navegador');
     }

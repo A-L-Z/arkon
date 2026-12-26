@@ -32,7 +32,10 @@ test('ACP: rutas solo dentro del proyecto y sin archivos de claves; permisos', (
   assert.strictEqual(acp.safePath(root, '/etc/passwd'), null);
   assert.strictEqual(acp.safePath(root, '.env.local'), null);
   assert.strictEqual(acp.safePath(root, '.git/config'), null);
-  fs.symlinkSync('/etc', path.join(root, 'enlace'));
+  // Carpeta real fuera del proyecto (en Windows no existe /etc)
+  const fuera = fs.mkdtempSync(path.join(os.tmpdir(), 'arkon-fuera-'));
+  fs.writeFileSync(path.join(fuera, 'passwd'), 'x');
+  fs.symlinkSync(fuera, path.join(root, 'enlace'), process.platform === 'win32' ? 'junction' : 'dir');
   assert.strictEqual(acp.safePath(root, 'enlace/passwd'), null, 'un enlace no sirve para salirse');
   const opts = [{optionId: 'a', kind: 'allow_once'}, {optionId: 'aa', kind: 'allow_always'}, {optionId: 'r', kind: 'reject_once'}];
   assert.strictEqual(acp.pickPermission({toolCall: {kind: 'edit'}, options: opts}, {allowExecute: false}).outcome.optionId, 'a', 'nunca «siempre», solo una vez');

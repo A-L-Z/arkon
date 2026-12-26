@@ -39,13 +39,14 @@ jobs:
       - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
       - run: npm test -- v3
   app:
-    name: App instalada · ${{ matrix.os }}
+    name: App ${{ matrix.version }} · ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, macos-15]
+        version: [publicada, corregida]
     defaults: {run: {shell: bash}}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -72,11 +73,17 @@ jobs:
           spctl -a -vv /Applications/Arkon.app || true
           ls /Applications/Arkon.app/Contents/MacOS
           echo "APP=$(ls -d /Applications/Arkon.app/Contents/MacOS/* | head -1)" >> "$GITHUB_ENV"
+      - name: Poner el código de esta rama dentro de la app
+        if: matrix.version == 'corregida'
+        run: |
+          EXT=$(find "$(dirname "$APP")/.." -type d -path '*extensions/arkon' -not -path '*/node_modules/*' 2>/dev/null | head -1)
+          echo "extensión: $EXT"; test -n "$EXT"
+          cp -R extension.js src lib media i18n "$EXT/"
       - name: Abrir y probar GitHub
         run: node test/plataforma/app.js "$APP" resultados
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: app-${{ matrix.os }}
+          name: app-${{ matrix.version }}-${{ matrix.os }}
           path: resultados
           retention-days: 7

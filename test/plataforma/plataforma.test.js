@@ -56,3 +56,10 @@ test('GitHub CLI: Arkon lee la sesión de gh', async t => {
   assert.ok(Github);
   if (old === undefined) delete process.env.GH_TOKEN; else process.env.GH_TOKEN = old;
 });
+
+test('Windows: cmd /c ejecuta la línea completa, con comillas incluidas', {skip: !isWin}, async () => {
+  const line = '"' + process.execPath + '" "' + ECHO + '" "hola mundo" && echo listo';
+  const r = await runProcess('cmd', ['/c', line], {timeout: 20000});
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /\["hola mundo"\]listo/);
+});

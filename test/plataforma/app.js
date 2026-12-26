@@ -43,15 +43,15 @@ const command = async title => { await page.keyboard.press('F1'); await sleep(80
 
     // 1) Inicio → botón de GitHub
     await command('Arkon: Home'); await shot('inicio');
-    let b = await waitButton(/GitHub CLI/, 8000);
-    log(b ? 'OK botón "Con GitHub CLI" a la vista' : 'FALLA no se ve el botón "Con GitHub CLI" en Inicio');
+    let b = await waitButton(/GitHub CLI|Sign in with GitHub|Iniciar sesión con GitHub/, 8000);
+    log(b ? 'OK botón de GitHub a la vista en Inicio' : 'FALLA no se ve el botón de GitHub en Inicio');
     if (b) { const before = await allText(); await b.click(); await sleep(6000); await shot('inicio-despues-de-gh');
-      const after = await allText(); log('avisos tras pulsar GitHub CLI:', await toasts()); log('texto nuevo:', after.split('\n').filter(l => l.trim() && !before.includes(l)).slice(0, 12)); }
+      const after = await allText(); log('avisos tras pulsar GitHub en Inicio:', await toasts()); log('texto nuevo:', after.split('\n').filter(l => l.trim() && !before.includes(l)).slice(0, 12)); }
 
     // 2) Panel del chat → proyectos de GitHub → "Con el editor"
     await command('Arkon: GitHub projects'); await sleep(2000); await shot('panel-github');
-    b = await waitButton(/Con el editor|With the editor/i, 10000);
-    log(b ? 'OK botón "Con el editor" a la vista' : 'FALLA no se ve el botón "Con el editor"');
+    b = await waitButton(/Con el editor|With the editor|En el navegador|In the browser/i, 10000);
+    log(b ? 'OK botón del navegador a la vista' : 'FALLA no se ve el botón del navegador');
     if (b) {
       const before = await allText();
       await b.click(); await sleep(12000); await shot('con-el-editor'); log('avisos:', await toasts());

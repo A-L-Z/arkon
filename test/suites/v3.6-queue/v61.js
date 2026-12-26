@@ -23,7 +23,7 @@ const until=async(f,ms=15000)=>{const t=Date.now();while(Date.now()-t<ms){try{if
   ok(lv.steps.some(s=>s.k==='think'&&/Revisando la estructura/.test(s.t)&&!/\*\*/.test(s.t)),'y lo que está pensando, en corto y sin formato');
   ok(fs.readFileSync('/tmp/t7_vivo','utf8').includes('json=1'),'Codex se ejecuta con --json para poder verlo');
   ok(await until(()=>snap()&&snap().canSteer),'se puede corregir el rumbo mientras Codex trabaja');
-  ok(snap().live.length>0,'el estado del chat también lleva los pasos (al reconectar se ven)');
+  ok(await until(()=>snap()&&snap().live.length>0),'el estado del chat también lleva los pasos (al reconectar se ven)');
   await p.handle({type:'steer',text:'mejor usa TypeScript'});
   ok(p.messages.some(m=>m.role==='user'&&m.kind==='steer'&&/TypeScript/.test(m.text)),'tu corrección aparece en el chat');
   await run;

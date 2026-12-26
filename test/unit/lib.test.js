@@ -150,7 +150,7 @@ test('migración: al cambiar de identificador se copian historial y memoria, sin
   } finally { fs.rmSync(base, {recursive: true, force: true}); }
 });
 
-test('voz: si el ejecutable perdió el permiso de ejecución, usa una copia ejecutable', () => {
+test('voz: si el ejecutable perdió el permiso de ejecución, usa una copia ejecutable', {skip: process.platform === 'win32' && 'Windows no usa permiso de ejecución'}, () => {
   const voice = lib('voice');
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'arkon-voz-'));
   const bin = path.join(base, 'whisper-cli');

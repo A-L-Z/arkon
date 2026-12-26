@@ -1284,8 +1284,8 @@
       box.append(icon('github'), el('div', 'ptitle', 'Conecta tu cuenta de GitHub'), el('div', 'muted', 'Para ver tus repositorios y los de las organizaciones donde tienes acceso, abrirlos en línea sin descargarlos, o clonarlos. El acceso se guarda cifrado en tu computadora y solo se usa para hablar con GitHub.'));
       const opts = el('div', 'gh-methods');
       const choice = (title, desc, method, primary) => { const b = el('button', 'wchoice' + (primary ? ' primary' : '')); b.append(el('div', 'wtitle', title), el('div', 'muted small', desc)); b.addEventListener('click', () => post('githubSignIn', {method})); return b; };
-      opts.append(choice('Con GitHub CLI', 'Usa la sesión de gh (gh auth login). Recomendado en Linux.', 'gh', true),
-        choice('Con el editor', 'Inicio de sesión de GitHub del editor, en el navegador.', 'vscode'),
+      opts.append(choice('En el navegador', 'Abre GitHub en tu navegador. No necesitas instalar nada.', 'vscode', true),
+        choice('Con GitHub CLI', 'Usa la sesión que ya tengas en gh (gh auth login).', 'gh'),
         choice('Con un token personal', 'Pega un token de github.com/settings/tokens.', 'token'));
       box.append(opts);
       p.append(box);

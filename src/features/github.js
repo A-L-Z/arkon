@@ -38,21 +38,33 @@ class GithubFeature {
     } catch { return null; }
   }
 
+  /** Aviso del inicio de sesión: queda en el chat y también sale en pantalla (en el Inicio el chat está cerrado). */
+  signInNotice(text) { this.notice(text); vscode.window.showWarningMessage('Arkon: ' + t(text)); }
+
+  /**
+   * method: 'auto' (usa la sesión de GitHub CLI si existe; si no, abre el navegador), 'vscode' (navegador), 'gh' o 'token'.
+   */
   async githubSignIn(method) {
     this._ghToken = null;
     let token = null;
+    if (method === 'auto') { token = await this.ghCliToken(); method = token ? 'gh' : 'vscode'; }
     if (method === 'vscode') {
-      if (!vscode.authentication || !vscode.authentication.getSession) { this.notice('Este editor no tiene inicio de sesión con GitHub integrado. Usa GitHub CLI o un token.'); return; }
+      if (!vscode.authentication || !vscode.authentication.getSession) { this.signInNotice('Este editor no tiene inicio de sesión con GitHub integrado. Usa GitHub CLI o un token.'); return; }
       try { const s = await vscode.authentication.getSession('github', ['repo', 'read:org'], {createIfNone: true}); token = s && s.accessToken; }
-      catch (e) { this.notice('No se pudo iniciar sesión con GitHub desde el editor: ' + String(e.message || e).slice(0, 160) + '. Prueba con GitHub CLI (gh auth login) o con un token.'); return; }
+      catch (e) { this.signInNotice('No se pudo iniciar sesión con GitHub desde el editor: ' + String(e.message || e).slice(0, 160) + '. Prueba con GitHub CLI (gh auth login) o con un token.'); return; }
     } else if (method === 'gh') {
-      token = await this.ghCliToken();
-      if (!token) { this.notice('GitHub CLI no tiene una sesión iniciada. En una terminal ejecuta: gh auth login --web — y vuelve a intentarlo.'); return; }
+      token = token || await this.ghCliToken();
+      if (!token) {
+        const go = await vscode.window.showWarningMessage(t('GitHub CLI no tiene una sesión iniciada en esta computadora.'), t('Iniciar sesión en el navegador'));
+        if (go) return this.githubSignIn('vscode');
+        this.notice('GitHub CLI no tiene una sesión iniciada. En una terminal ejecuta: gh auth login --web — y vuelve a intentarlo.');
+        return;
+      }
     } else if (method === 'token') {
       const v = await vscode.window.showInputBox({prompt: t('Token personal de GitHub (github.com/settings/tokens). Permisos: repo y read:org; para tokens de grano fino: Contents y Pull requests de lectura y escritura.'), password: true, ignoreFocusOut: true});
       if (!v) return;
       token = v.trim();
-      if (!/^[A-Za-z0-9_]{20,}$/.test(token)) { this.notice('Ese texto no parece un token de GitHub.'); return; }
+      if (!/^[A-Za-z0-9_]{20,}$/.test(token)) { this.signInNotice('Ese texto no parece un token de GitHub.'); return; }
     } else return;
     try {
       const user = await this.ghApi(token).user();
@@ -62,7 +74,7 @@ class GithubFeature {
       this.ghState = {user: user.login, name: user.name || '', repos: null, loading: false, error: ''};
       this.push();
       await this.githubRefresh();
-    } catch (e) { this.notice('GitHub no aceptó la sesión: ' + String(e.message || e).slice(0, 200)); }
+    } catch (e) { this.signInNotice('GitHub no aceptó la sesión: ' + String(e.message || e).slice(0, 200)); }
   }
 
   async githubSignOut() {

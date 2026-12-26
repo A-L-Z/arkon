@@ -113,7 +113,7 @@ class SyncFeature {
     const token = await this.ghToken().catch(() => null);
     if (!token) {
       const go = await vscode.window.showInformationMessage(t('Para subir el proyecto, conecta tu cuenta de GitHub.'), t('Conectar GitHub'));
-      if (go) await this.githubSignIn('gh');
+      if (go) await this.githubSignIn('auto');
       if (!(await this.ghToken().catch(() => null))) return;
       return this.syncPublish(dir);
     }

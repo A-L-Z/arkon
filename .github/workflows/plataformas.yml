@@ -37,6 +37,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: {node-version: 22}
       - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
+      # pdftotext no viene en Mac: sin él Arkon no lee los PDF adjuntos
+      - run: brew install poppler
       - run: npm test -- v3
   app:
     name: App ${{ matrix.version }} · ${{ matrix.os }}

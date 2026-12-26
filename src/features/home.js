@@ -37,10 +37,13 @@ class HomeFeature {
   async localProjects() {
     const seen = new Map();
     const add = (dir, at, source) => {
-      if (!dir || seen.has(dir)) return;
-      let st;
+      if (!dir) return;
+      let st, key = dir;
       try { st = fs.statSync(dir); if (!st.isDirectory()) return; } catch { return; }
-      seen.set(dir, {path: dir, name: path.basename(dir), at: at || st.mtimeMs, github: githubOf(dir), git: fs.existsSync(path.join(dir, '.git')), source});
+      // En Mac y Windows «Proyectos» y «proyectos» son la misma carpeta: la ruta real evita repetirla
+      try { key = fs.realpathSync.native(dir); } catch {}
+      if (seen.has(key)) return;
+      seen.set(key, {path: dir, name: path.basename(dir), at: at || st.mtimeMs, github: githubOf(dir), git: fs.existsSync(path.join(dir, '.git')), source});
     };
     for (const p of this.context.globalState.get('arkon.recentProjects', [])) add(p.path, p.at, 'reciente');
     try {

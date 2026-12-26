@@ -53,7 +53,9 @@ const command = async title => { await page.keyboard.press('F1'); await sleep(80
     b = await waitButton(/Con el editor|With the editor/i, 10000);
     log(b ? 'OK botón "Con el editor" a la vista' : 'FALLA no se ve el botón "Con el editor"');
     if (b) {
-      await b.click(); await sleep(4000); await shot('con-el-editor'); log('avisos:', await toasts());
+      const before = await allText();
+      await b.click(); await sleep(12000); await shot('con-el-editor'); log('avisos:', await toasts());
+      log('texto nuevo:', (await allText()).split('\n').filter(l => l.trim() && !before.includes(l)).slice(0, 12));
       const allow = await waitButton(/^(Allow|Permitir)$/, 6000);
       if (allow) { await allow.click(); log('pulsado Permitir'); await sleep(5000); await shot('despues-de-permitir'); log('avisos:', await toasts()); }
       const cont = await waitButton(/Continue to Browser|Continuar/i, 8000);
@@ -63,5 +65,10 @@ const command = async title => { await page.keyboard.press('F1'); await sleep(80
   } catch (e) { log('FALLA', e.message); code = 1; if (page) await shot('error'); }
   fs.writeFileSync(path.join(outDir, 'app.log'), appLog);
   try { fs.cpSync(path.join(data, 'logs'), path.join(outDir, 'logs'), {recursive: true}); } catch {}
+  // Los registros se imprimen para poder leerlos sin descargar nada
+  const walk = d => { try { return fs.readdirSync(d, {withFileTypes: true}).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]); } catch { return []; } };
+  for (const f of walk(data).filter(f => /GitHub Auth|[\\/]motor[\\/].*\.log$|exthost\.log$|renderer\.log$|vscode\.github-authentication/i.test(f))) {
+    console.log('::group::' + path.relative(data, f)); console.log(fs.readFileSync(f, 'utf8').split('\n').slice(-40).map(l => l.slice(0, 400)).join('\n')); console.log('::endgroup::');
+  }
   child.kill(); await sleep(1500); process.exit(code);
 })();

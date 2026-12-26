@@ -7,8 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: plataformas-${{ github.ref }}
-  cancel-in-progress: true
+  group: plataformas-${{ github.run_id }}
 jobs:
   codigo:
     name: Código · ${{ matrix.os }}

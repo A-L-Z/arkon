@@ -1,0 +1,83 @@
+name: Mac y Windows
+# Pruebas en equipos reales de Mac y Windows: el código y la app ya publicada.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['test/mac-windows']
+permissions:
+  contents: read
+concurrency:
+  group: plataformas-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  codigo:
+    name: Código · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15, ubuntu-latest]
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: {node-version: 22}
+      - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
+      - name: Programas de verdad (git, gh, argumentos)
+        run: node --test test/plataforma/plataforma.test.js
+      - name: Pruebas unitarias
+        if: always()
+        run: node --test $(ls test/unit/*.test.js)
+  escenarios-mac:
+    name: Escenarios · Mac
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: {node-version: 22}
+      - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
+      - run: npm test -- v3
+  app:
+    name: App instalada · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15]
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: {node-version: 22}
+      - run: npm install --no-save --no-package-lock playwright-core@1
+      - name: Instalar en Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          curl.exe -sSfL -o Arkon.exe https://github.com/A-L-Z/arkon-editor/releases/latest/download/Arkon-Windows-x64.exe
+          Get-AuthenticodeSignature Arkon.exe | Format-List Status,StatusMessage
+          Start-Process -Wait -FilePath .\Arkon.exe -ArgumentList '/VERYSILENT','/NORESTART','/MERGETASKS=!runcode'
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\Arkon" | Select-Object Name
+          "APP=$env:LOCALAPPDATA\Programs\Arkon\Arkon.exe" >> $env:GITHUB_ENV
+      - name: Instalar en Mac
+        if: runner.os == 'macOS'
+        run: |
+          curl -sSfL -o Arkon.dmg https://github.com/A-L-Z/arkon-editor/releases/latest/download/Arkon-Mac-AppleSilicon.dmg
+          hdiutil attach -nobrowse -mountpoint /tmp/arkon-dmg Arkon.dmg >/dev/null
+          cp -R /tmp/arkon-dmg/Arkon.app /Applications/
+          codesign --verify --deep --strict --verbose=2 /Applications/Arkon.app || true
+          codesign -dv --entitlements - /Applications/Arkon.app 2>&1 | head -40 || true
+          spctl -a -vv /Applications/Arkon.app || true
+          ls /Applications/Arkon.app/Contents/MacOS
+          echo "APP=$(ls -d /Applications/Arkon.app/Contents/MacOS/* | head -1)" >> "$GITHUB_ENV"
+      - name: Abrir y probar GitHub
+        run: node test/plataforma/app.js "$APP" resultados
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: app-${{ matrix.os }}
+          path: resultados
+          retention-days: 7

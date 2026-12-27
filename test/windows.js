@@ -18,7 +18,8 @@ function env() {
 }
 
 function shim(dir, name) {
-  fs.writeFileSync(path.join(dir, name + '.cmd'), '@if not exist "%~dp0' + name + '" exit /b 9009\r\n@"' + BASH + '" "%~dp0' + name + '" %*\r\n');
+  const node = /^#!.*\bnode\b/.test(fs.readFileSync(path.join(dir, name), 'utf8'));
+  fs.writeFileSync(path.join(dir, name + '.cmd'), '@if not exist "%~dp0' + name + '" exit /b 9009\r\n@"' + (node ? process.execPath : BASH) + '" "%~dp0' + name + '" %*\r\n');
 }
 /** Un .cmd por cada CLI falso de la carpeta. Devuelve los creados para borrarlos después. */
 function shims(dir) {

@@ -236,11 +236,10 @@ class EyesFeature {
     if (!cmd) { this.notice('No sé cómo abrir este programa. Indica el comando en el ajuste duoAI.runCheckCommand (por ejemplo «python3 app.py»).'); return; }
     const ok = await vscode.window.showInformationMessage('Arkon abrirá «' + cmd.command + '», esperará a que aparezca la ventana y tomará una captura de la ventana activa (en algunos sistemas, de toda la pantalla). La captura solo se envía a la IA si pulsas «Que la IA lo corrija».', {modal: true}, 'Abrir y capturar');
     if (ok !== 'Abrir y capturar') return;
-    const {spawn} = require('child_process');
-    const {buildEnv, killTree} = require('../../lib/util');
+    const {buildEnv, killTree, shellSpawn} = require('../../lib/util');
     this.progress = 'Abriendo ' + cmd.command + '…'; this.push();
     let out = '';
-    const child = spawn(process.platform === 'win32' ? 'cmd' : 'sh', process.platform === 'win32' ? ['/d', '/s', '/c', cmd.command] : ['-c', cmd.command], {cwd: this.project, env: buildEnv({PYTHONUNBUFFERED: '1'}), detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe']});
+    const child = shellSpawn(cmd.command, {cwd: this.project, env: buildEnv({PYTHONUNBUFFERED: '1'}), detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe']});
     child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
     let exited = null;
     child.on('exit', code => { exited = code; });

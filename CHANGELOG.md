@@ -1,5 +1,18 @@
 # Historial de cambios
 
+## 6.4.3
+- **Lo mismo en Windows, Mac y Linux:** todas las pruebas de Arkon corren ahora en los tres, con la app instalada, y una versión no se publica si falla en alguno.
+- **PDF, Word, Excel y PowerPoint** se leen sin instalar nada más. Antes hacían falta programas que Windows y Mac no traen.
+- **Windows, terminales:** los comandos que abre Arkon (arrancar el proyecto, instalar, iniciar sesión) funcionan aunque PowerShell los bloquee.
+- **Windows, servidores:** detecta cualquier puerto, no solo los más comunes.
+- **Servidores que solo escuchan en IPv6** (Vite, por ejemplo) ya no desaparecen de la lista.
+- **Git:** si el editor o una terminal está usando el repositorio, Arkon espera en vez de fallar. Consultar el estado ya no estorba a tus commits.
+- **Windows, subir a GitHub:** usa la sesión del editor, como en Mac y Linux.
+- **Windows, ojos:** las capturas de tu página funcionan aunque el navegador se vuelva a abrir por su cuenta.
+- **Windows, IA local:** Arkon encuentra Ollama recién instalado sin reiniciar el editor.
+- **Automatizaciones:** un cambio en su archivo siempre vuelve a pedir tu permiso.
+- **Windows, ojos de terminal:** se respetan las comillas del comando que abre tu programa.
+
 ## 6.4.2
 - **Iniciar sesión con GitHub:** el botón del Inicio abre el navegador, sin instalar nada. Si algo falla, el aviso se ve en pantalla. Si ya tienes sesión en GitHub CLI, la usa.
 - **Windows:** Git, GitHub CLI y otros programas `.exe` recibían mal las órdenes y fallaban. Corregido.

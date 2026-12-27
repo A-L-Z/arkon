@@ -65,7 +65,7 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1};
   await p.detectAgents().catch(()=>{});
   const out=await p.agentOnce('custom:Mi ACP',{task:'Haz el archivo ACP',plan:null,skills:[]},p.runId);
   const log=fs.readFileSync('/tmp/t7_acp_log','utf8');
-  ok(/init .*readTextFile.*writeTextFile/.test(log)&&new RegExp('cwd '+PROJ).test(log),'Arkon habla ACP: abre la sesión en el proyecto');
+  ok(/init .*readTextFile.*writeTextFile/.test(log)&&log.includes('cwd '+PROJ),'Arkon habla ACP: abre la sesión en el proyecto');
   ok(/read ok/.test(log)&&/write ok/.test(log)&&fs.readFileSync(PROJ+'/src/acp.js','utf8').includes('hecho por ACP'),'le sirve los archivos del proyecto (leer y escribir)');
   ok(/write-fuera bloqueado/.test(log)&&!fs.existsSync(path.join(PROJ,'..','fuera-acp.txt')),'no lo deja escribir fuera del proyecto');
   ok(/read-env bloqueado/.test(log),'ni leer archivos de claves (.env)');

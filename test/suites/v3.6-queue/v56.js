@@ -29,7 +29,7 @@ srv.listen(0,'127.0.0.1',async()=>{
   setTimeout(()=>fs.writeFileSync('/tmp/t7_ollama_running',''),900);
   await run;
   ok(modal&&/Instalar Ollama/.test(modal)&&modal.includes(rec.agent),'el aviso explica todo lo que va a hacer, con el modelo ideal para tu equipo');
-  ok(terms.length===1&&/ollama/.test(terms[0].sent[0]),'abre la terminal con el comando para instalar Ollama');
+  ok(terms.length===1&&/ollama/i.test(terms[0].sent[0]),'abre la terminal con el comando para instalar Ollama');
   ok(pulls.includes(rec.agent)&&pulls.includes(rec.complete),'cuando Ollama queda listo, descarga solo el modelo para programar y el de autocompletar: '+pulls.join(', '));
   ok(vscode._conf.localModel===rec.agent&&vscode._conf.autocompleteModel===rec.complete&&vscode._conf.localProvider==='ollama','deja todo configurado');
   ok(chats.length===1&&chats[0].model===rec.agent&&chats[0].keep_alive,'prueba que el modelo responda (y lo deja cargado)');

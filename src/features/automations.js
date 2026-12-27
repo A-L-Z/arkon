@@ -9,11 +9,8 @@ class AutomationsFeature {
 
   autoConf() {
     if (!this.project) return null;
-    const file = path.join(this.project, autoLib.FILE);
-    let mt = 0;
-    try { mt = fs.statSync(file).mtimeMs; } catch { this._autoConf = null; return null; }
-    if (!this._autoConf || this._autoConf.mt !== mt || this._autoConf.project !== this.project) this._autoConf = {mt, project: this.project, conf: autoLib.load(this.project)};
-    return this._autoConf.conf;
+    // Se lee siempre: de aquí depende si el contenido es el que activaste, y dos cambios seguidos pueden tener la misma fecha
+    return fs.existsSync(path.join(this.project, autoLib.FILE)) ? autoLib.load(this.project) : null;
   }
 
   /** Activadas por ti en esta computadora para este contenido exacto del archivo. */

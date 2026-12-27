@@ -28,7 +28,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  for(let i=0;i<60&&snap().messages.find(m=>m.id===par.id).status==='running';i++) await sleep(100);
  par=snap().messages.find(m=>m.id===par.id);
  ok(par.status==='done' && par.files.some(f=>f.path==='src/contacto.js'),'termina y lista los archivos cambiados');
- ok(R('/tmp/t7_par_pwd').includes(par.dir),'Codex se ejecutó dentro de la copia');
+ ok(R('/tmp/t7_par_pwd').toLowerCase().includes(par.dir.replace(/\\/g,'/').toLowerCase()),'Codex se ejecutó dentro de la copia');
  ok(!fs.existsSync(path.join(PROJ,'src/contacto.js')),'el proyecto no cambia hasta aplicar');
  await p.handle({type:'parallelApply',msgId:par.id});
  par=snap().messages.find(m=>m.id===par.id);

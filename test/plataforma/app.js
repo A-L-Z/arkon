@@ -115,6 +115,18 @@ async function browserStep(name) {
     }
     }
 
+    // Desde el Inicio (que cierra el proyecto) se vuelve a abrir el proyecto con un clic
+    const sinProyecto = !(await page.title()).includes('mi proyecto') && await waitButton(/^\s*(Open|Abrir)\s*$/, 3000);
+    if (sinProyecto) {
+      await command('Arkon: Home');
+      const abrir = await waitButton(/^\s*(Open|Abrir)\s*$/, 8000);
+      if (abrir) await abrir.click();
+      await sleep(6000);
+      for (let i = 0; i < 40; i++) { page = browser.contexts().flatMap(c => c.pages()).find(p => /workbench/.test(p.url())) || page; if (await page.locator('.monaco-workbench').count().catch(() => 0)) break; await sleep(500); }
+      await sleep(5000); await shot('proyecto-abierto');
+      log(await until(async () => /mi proyecto/.test(await page.title()), 15000) ? 'OK el proyecto se abre desde el Inicio' : 'FALLA el proyecto no se abre desde el Inicio');
+    }
+
     // 3) Pedir un cambio en el chat: Codex lo hace y el resultado aparece
     await command('Open chat');
     const escrito = await until(() => chat('cambia el título de la página'), 15000);

@@ -30,6 +30,7 @@ const R=f=>{try{return fs.readFileSync(f,'utf8')}catch{return ''}};
  await p.handle({type:'task',text:'pon la caja roja debajo del título'});
  const msgs=snap().messages, vistas=msgs.filter(m=>m.role==='vista');
  ok(vistas.length===2,'dos tarjetas de vista: cómo quedó y tras la corrección ('+vistas.length+')');
+ if(!vistas.length)console.log('mensajes:',msgs.slice(-4).map(m=>m.role+': '+(m.text||'').slice(0,300)).join(' | '));
  const v1=vistas[0];
  ok(v1 && v1.shots.length===3 && v1.shots.every(s=>fs.existsSync(s.path) && fs.statSync(s.path).size>1000),'capturas de escritorio, tableta y móvil guardadas');
  ok(v1 && v1.shots.every(s=>s.uri.startsWith('vw:')),'las capturas llegan al chat como imágenes del panel');

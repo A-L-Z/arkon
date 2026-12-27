@@ -5,8 +5,8 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1};
 const R=f=>{try{return fs.readFileSync(f,'utf8')}catch{return ''}};
 const SECRET='ghp_'+'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';
 // Herramientas falsas en su propia carpeta del PATH
-const TB='/tmp/t7-sectools-bin';fs.rmSync(TB,{recursive:true,force:true});fs.mkdirSync(TB,{recursive:true});
-const tool=(name,body)=>{fs.writeFileSync(path.join(TB,name),'#!/bin/bash\nif [ "$1" = "--version" ]; then echo "'+name+' 1.0"; exit 0; fi\necho "$@" >> /tmp/t7_'+name.replace('-','_')+'_args\n'+body,{mode:0o755})};
+const TB=path.resolve('/tmp/t7-sectools-bin');fs.rmSync(TB,{recursive:true,force:true});fs.mkdirSync(TB,{recursive:true});
+const tool=(name,body)=>{fs.writeFileSync(path.join(TB,name),'#!/bin/bash\nif [ "$1" = "--version" ]; then echo "'+name+' 1.0"; exit 0; fi\necho "$@" >> /tmp/t7_'+name.replace('-','_')+'_args\n'+body,{mode:0o755});if(process.platform==='win32')require('../../windows').shim(TB,name)};
 tool('semgrep',`cat <<'J'
 {"results":[{"check_id":"javascript.express.security.audit.xss.direct-response-write","path":"src/rutas/creditos.js","start":{"line":6},"extra":{"message":"Datos del usuario escritos directo en la respuesta","severity":"ERROR","lines":"res.send(req.query.nombre)","metadata":{"cwe":["CWE-79: XSS"],"impact":"HIGH"}}}]}
 J`);
@@ -17,7 +17,7 @@ J`);
 tool('osv-scanner',`cat <<'J'
 {"results":[{"source":{"path":"package-lock.json"},"packages":[{"package":{"name":"express","version":"4.17.1","ecosystem":"npm"},"vulnerabilities":[{"id":"GHSA-qw6h","summary":"Open redirect","database_specific":{"severity":"MODERATE"},"affected":[{"ranges":[{"events":[{"fixed":"4.19.2"}]}]}]}]}]}]}
 J`);
-process.env.PATH=TB+':'+process.env.PATH;
+process.env.PATH=TB+path.delimiter+process.env.PATH;
 (async()=>{
  const vscode=require('vscode');
  Object.assign(vscode._conf,{verifyCommand:'off',flowMode:'auto',smallTaskAgent:'codex',osvUrl:'http://127.0.0.1:9'});

@@ -1,5 +1,7 @@
 'use strict';
+const path = require('path');
 const {vscode, fs, cfg, lang, t, runProcess, buildEnv} = require('../shared');
+const {winResolve, winSpawn} = require('../../lib/util');
 const {spawn} = require('child_process');
 const llm = require('../../lib/llm');
 const hardware = require('../../lib/hardware');
@@ -154,15 +156,25 @@ class LocalFeature {
     return null;
   }
 
+  /** En Windows, el PATH del editor no ve un programa recién instalado hasta reiniciar: se busca donde lo deja su instalador. */
+  ollamaCmd() {
+    if (process.platform === 'win32' && !winResolve('ollama', buildEnv())) {
+      const exe = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama.exe');
+      if (fs.existsSync(exe)) return exe;
+    }
+    return 'ollama';
+  }
+
   async ollamaInstalled() {
-    try { const r = await runProcess('ollama', ['--version'], {timeout: 8000}); return r.code === 0; } catch { return false; }
+    try { const r = await runProcess(this.ollamaCmd(), ['--version'], {timeout: 8000}); return r.code === 0; } catch { return false; }
   }
 
   /** Arranca Ollama sin pedir contraseña (queda corriendo en segundo plano). */
   startOllama() {
     try {
       if (process.platform === 'darwin' && fs.existsSync('/Applications/Ollama.app')) { spawn('open', ['-a', 'Ollama'], {detached: true, stdio: 'ignore'}).unref(); return true; }
-      const child = spawn('ollama', ['serve'], {detached: true, stdio: 'ignore', windowsHide: true, env: buildEnv()});
+      const opts = {detached: true, stdio: 'ignore', windowsHide: true, env: buildEnv()};
+      const child = process.platform === 'win32' ? winSpawn(this.ollamaCmd(), ['serve'], opts) : spawn('ollama', ['serve'], opts);
       child.on('error', () => {});
       child.unref();
       return true;

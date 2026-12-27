@@ -46,7 +46,7 @@ for (const suite of fs.readdirSync(SUITES).sort()) {
     if (setup.status !== 0) { fail++; failures.push(`${suite}/${file}: setup.sh falló\n${setup.stderr}`); continue; }
     const env = {ARKON_NO_MOTOR: '1', ...process.env, ARKON_ROOT: ROOT, PROJ: path.join(dir, 'proj'), PATH: path.join(dir, 'bin') + path.delimiter + process.env.PATH};
     if (fs.existsSync(path.join(dir, 'home'))) env.HOME = path.join(dir, 'home');
-    if (win) { env.USERPROFILE = env.HOME || process.env.USERPROFILE; env.HOME = env.USERPROFILE; env.ARKON_TEST_PRELOAD = '1'; for (const k of Object.keys(env)) if (k !== 'PATH' && k.toUpperCase() === 'PATH') delete env[k]; }
+    if (win) { env.HOME = fs.existsSync(path.join(dir, 'home')) ? env.HOME : process.env.USERPROFILE; env.ARKON_TEST_PRELOAD = '1'; for (const k of Object.keys(env)) if (k !== 'PATH' && k.toUpperCase() === 'PATH') delete env[k]; }
     const t0 = Date.now();
     const runOnce = () => {
       const r = spawnSync(process.execPath, [...(win ? ['--require', path.join(__dirname, 'windows.js')] : []), file], {cwd: dir, env, encoding: 'utf8', timeout: 300000});

@@ -24,7 +24,7 @@ const started = Date.now();
 
 // 1) Pruebas unitarias (node:test), segundos.
 if (!filter || 'unit'.includes(filter)) {
-  const u = spawnSync(process.execPath, ['--test', ...fs.readdirSync(path.join(__dirname, 'unit')).filter(f => f.endsWith('.test.js')).map(f => path.join(__dirname, 'unit', f))], {encoding: 'utf8'});
+  const u = spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...fs.readdirSync(path.join(__dirname, 'unit')).filter(f => f.endsWith('.test.js')).map(f => path.join(__dirname, 'unit', f))], {encoding: 'utf8'});
   const out = u.stdout + u.stderr;
   const p = +((out.match(/^# pass (\d+)/m) || [])[1] || 0), f = +((out.match(/^# fail (\d+)/m) || [])[1] || 0);
   pass += p; fail += f;
@@ -68,12 +68,13 @@ for (const suite of fs.readdirSync(SUITES).sort()) {
     pass += p; fail += f;
     const broken = r.status !== 0 && !f;
     if (broken || p === 0) { fail++; failures.push(`${suite}/${file}: no terminó correctamente (código ${r.status})\n${out.split('\n').slice(-12).join('\n')}`); }
+    if ((broken || f || p === 0) && process.env.CI) console.log('::group::salida de ' + file + '\n' + out.slice(-14000) + '\n::endgroup::');
     out.split('\n').filter(l => l.startsWith('FAIL ')).forEach(l => failures.push(`${suite}/${file}: ${l.slice(5)}`));
     console.log(`${f || broken || p === 0 ? '✗' : '✓'} ${suite}/${file}  ${p} ok${f ? ', ' + f + ' fallaron' : ''}  (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
   }
   // Limpia lo que genera setup.sh para no dejar basura en el repositorio.
   for (const f of made) fs.rmSync(f, {force: true});
-  for (const junk of ['proj', 'remote.git', 'home']) fs.rmSync(path.join(dir, junk), {recursive: true, force: true});
+  for (const junk of ['proj', 'remote.git', 'home']) { try { fs.rmSync(path.join(dir, junk), {recursive: true, force: true, maxRetries: 5, retryDelay: 300}); } catch (e) { console.log('  no se pudo borrar ' + junk + ': ' + e.code); } }
 }
 
 console.log(`\n${pass} pruebas correctas, ${fail} con fallos — ${((Date.now() - started) / 1000).toFixed(0)}s`);

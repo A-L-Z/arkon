@@ -345,7 +345,7 @@ class MotorClient {
       }
       case 'terminal': {
         if (a.op === 'create') {
-          const t = W.createTerminal({name: a.name, cwd: a.cwd, env: a.env});
+          const t = W.createTerminal({name: a.name, cwd: a.cwd, env: a.env, ...(a.shellPath ? {shellPath: a.shellPath} : {})});
           this.terminals.set(a.id, t);
           return;
         }

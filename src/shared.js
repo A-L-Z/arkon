@@ -8,6 +8,11 @@ const translate = i18n.makeTranslator(i18n.dict());
 const t = s => lang() === 'en' ? translate(s) : s;
 const win = Object.create(vscodeRaw.window);
 i18n.patchWindow(win, t, vscodeRaw.window);
+// En Windows la terminal del editor es PowerShell: la versión 5 no entiende «a && b» y suele bloquear los scripts
+// .ps1 de npm (claude, codex…). Las terminales que abre Arkon usan cmd.exe, donde esos comandos sí funcionan.
+if (process.platform === 'win32') {
+  win.createTerminal = o => vscodeRaw.window.createTerminal({shellPath: process.env.ComSpec || 'cmd.exe', ...(typeof o === 'string' ? {name: o} : o)});
+}
 const vscode = Object.create(vscodeRaw, {window: {value: win, enumerable: true}});
 const fs = require('fs');
 const os = require('os');

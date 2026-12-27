@@ -182,7 +182,7 @@ function createTerminal(opts) {
   };
   terminals.set(id, term);
   const env = o.env ? Object.fromEntries(Object.entries(o.env).filter(([k]) => k === 'PATH' || /^npm_config_/.test(k))) : undefined;
-  bridge.tell('terminal', {id, op: 'create', name: term.name, cwd: o.cwd ? String(o.cwd.fsPath || o.cwd) : undefined, env});
+  bridge.tell('terminal', {id, op: 'create', name: term.name, cwd: o.cwd ? String(o.cwd.fsPath || o.cwd) : undefined, env, shellPath: o.shellPath});
   return term;
 }
 /** La ventana avisó que cerró una terminal (o la ventana se cerró y con ella todas). */

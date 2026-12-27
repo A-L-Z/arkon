@@ -1,0 +1,24 @@
+name: Reintentar Mac
+# GitHub a veces no tiene equipos Mac libres y cancela la prueba a los 15 minutos, sin haberla empezado.
+# Cuando eso detiene la publicación de una versión, se vuelve a pedir solo ese equipo (hasta 10 veces).
+# Si una prueba falló de verdad, o alguien canceló la publicación, no hace nada.
+on:
+  workflow_run:
+    workflows: ['Publicar versión']
+    types: [completed]
+permissions:
+  actions: write
+jobs:
+  reintentar:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 10
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          JOBS="repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs?per_page=100"
+          FALLOS=$(gh api "$JOBS" --jq '[.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out")] | length')
+          SIN_EQUIPO=$(gh api "$JOBS" --jq '[.jobs[] | select(.conclusion == "cancelled" and (.name | test("macos")) and (.steps | length) == 0 and ((.completed_at | fromdate) - (.created_at | fromdate)) > 840)] | length')
+          echo "fallos: $FALLOS · sin equipo Mac: $SIN_EQUIPO"
+          if [ "$FALLOS" = 0 ] && [ "$SIN_EQUIPO" != 0 ]; then gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/rerun-failed-jobs"; fi

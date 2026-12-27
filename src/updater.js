@@ -7,6 +7,7 @@ const os = require('os');
 const path = require('path');
 const {spawn} = require('child_process');
 const up = require('../lib/update');
+const P = require('./motor/protocol');
 const {vscode, VERSION, isArkonEditor} = require('./shared');
 
 const cfg = () => vscode.workspace.getConfiguration('duoAI');
@@ -80,18 +81,36 @@ async function installPackage(kind, rel) {
   else if (pick === term) { const t = vscode.window.createTerminal({name: 'Actualizar Arkon'}); t.show(); t.sendText(cmd, false); } // se escribe, no se ejecuta: tú lo confirmas
 }
 
+/** Procesos del motor de Arkon que siguen abiertos. */
+function motorPids(storage) {
+  if (!storage) return [];
+  const dir = P.motorDir(storage);
+  let files = [];
+  try { files = fs.readdirSync(dir).filter(f => /^[0-9a-f]{16}\.json$/.test(f)); } catch {}
+  return files.map(f => P.readJson(path.join(dir, f))).map(i => i && Number(i.pid)).filter(pid => pid && P.alive(pid)).map(String);
+}
+
 /** Programa la sustitución cuando se cierre el editor y lo vuelve a abrir. */
-function scheduleInstall(plan, file) {
+function scheduleInstall(plan, file, storage) {
   const pid = String(process.env.VSCODE_PID || process.ppid);
   const tmp = path.dirname(file);
   if (plan.platform === 'win32') {
-    const script = path.join(tmp, 'instalar.cmd');
-    // El script solo lleva ASCII: la ruta del instalador, que incluye tu nombre de usuario y puede tener acentos,
-    // va en una variable. Los programas llevan su ruta completa porque Git también instala un «find».
-    fs.writeFileSync(script, ['@echo off', 'set "SYS=%SystemRoot%\\System32"', ':esperar',
-      '"%SYS%\\tasklist.exe" /NH /FI "PID eq ' + pid + '" | "%SYS%\\find.exe" "' + pid + '" >nul', 'if errorlevel 1 goto instalar',
-      '"%SYS%\\ping.exe" -n 2 127.0.0.1 >nul', 'goto esperar', ':instalar', '"%ARKON_INSTALADOR%" /SILENT /MERGETASKS=runcode', ''].join('\r\n'));
-    spawn('cmd.exe', ['/d', '/c', script], {detached: true, stdio: 'ignore', windowsHide: true, env: {...process.env, ARKON_INSTALADOR: file}}).unref();
+    // Espera con el propio motor de Node del editor (sin ventanas ni cmd.exe, que falla con rutas con acentos).
+    // El motor de Arkon usa el mismo programa: si siguiera abierto, el instalador no podría reemplazarlo.
+    const script = path.join(tmp, 'instalar.js');
+    fs.writeFileSync(script, `const [editor, file, ...motores] = process.argv.slice(2);
+const {spawn} = require('child_process');
+const vivo = pid => { try { process.kill(Number(pid), 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const espera = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  while (vivo(editor)) await espera(500);
+  for (let i = 0; i < 90 && motores.some(vivo); i++) await espera(500); // el motor se apaga solo cuando no tiene trabajo
+  for (const m of motores) { try { process.kill(Number(m)); } catch {} }
+  const env = {...process.env}; delete env.ELECTRON_RUN_AS_NODE; // el editor que abre el instalador debe arrancar normal
+  spawn(file, ['/SILENT', '/MERGETASKS=runcode'], {detached: true, stdio: 'ignore', env}).unref();
+})();
+`);
+    spawn(process.execPath, [script, pid, file, ...motorPids(storage)], {cwd: tmp, detached: true, stdio: 'ignore', windowsHide: true, env: {...process.env, ELECTRON_RUN_AS_NODE: '1'}}).unref();
     return;
   }
   const q = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
@@ -127,10 +146,10 @@ async function check(context, {manual = false} = {}) {
   if (pick === 'Novedades') { vscode.env.openExternal(vscode.Uri.parse(rel.url)); return; }
   if (pick === 'Omitir esta versión') { context.globalState.update('arkon.updateSkip', rel.version); return; }
   if (pick !== 'Actualizar') return;
-  await install(t, rel);
+  await install(t, rel, context);
 }
 
-async function install(t, rel) {
+async function install(t, rel, context) {
   const asset = t.kind === 'extension' ? rel.assets.find(a => /^arkon-.*\.vsix$/.test(a.name)) : up.editorAssetFor(rel.assets);
   const plan = t.kind === 'editor' ? editorInstallPlan() : {platform: 'vsix'};
   if (t.kind === 'editor' && !plan) { const kind = linuxPackageKind(); if (kind) return installPackage(kind, rel); }
@@ -148,9 +167,9 @@ async function install(t, rel) {
     if (r) vscode.commands.executeCommand('workbench.action.reloadWindow');
     return;
   }
-  const go = await vscode.window.showInformationMessage('Arkon ' + rel.version + ' está listo. El editor se cerrará, se actualizará y se volverá a abrir. Tus proyectos y ajustes se conservan.', {modal: true}, 'Reiniciar y actualizar');
+  const go = await vscode.window.showInformationMessage('Arkon ' + rel.version + ' está listo. El editor se cerrará, se actualizará y se volverá a abrir. Tus proyectos y ajustes se conservan.' + (plan.platform === 'win32' ? ' Si Arkon está trabajando en una tarea, espera a que termine.' : ''), {modal: true}, 'Reiniciar y actualizar');
   if (go !== 'Reiniciar y actualizar') return;
-  try { scheduleInstall(plan, file); } catch (e) { vscode.window.showErrorMessage('Arkon: no se pudo preparar la instalación: ' + e.message); return; }
+  try { scheduleInstall(plan, file, context.globalStorageUri && context.globalStorageUri.fsPath); } catch (e) { vscode.window.showErrorMessage('Arkon: no se pudo preparar la instalación: ' + e.message); return; }
   vscode.commands.executeCommand('workbench.action.quit');
 }
 

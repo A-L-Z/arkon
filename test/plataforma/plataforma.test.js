@@ -108,9 +108,13 @@ test('actualizador: espera a que se cierre el editor e instala, también con ace
   try {
     const nuevo = path.join(tmp, 'version nueva');
     if (isWin) {
-      const setup = path.join(dir, 'instalador.cmd');
-      fs.writeFileSync(setup, '@echo %* > "' + marca + '"\r\n');
-      scheduleInstall({platform: 'win32'}, setup);
+      // Un .exe de verdad (node) que deja una marca cuando recibe las opciones del instalador
+      const setup = path.join(dir, 'instalador.exe'), aviso = path.join(tmp, 'aviso.js');
+      fs.copyFileSync(process.execPath, setup);
+      fs.writeFileSync(aviso, 'if (process.argv.includes("/SILENT") || /SILENT/.test(process.argv.join(" "))) require("fs").writeFileSync(' + JSON.stringify(marca) + ', process.argv.join(" ") + " " + (process.env.ELECTRON_RUN_AS_NODE || ""))');
+      const opts = process.env.NODE_OPTIONS;
+      process.env.NODE_OPTIONS = '--require "' + aviso.replace(/\\/g, '/') + '"';
+      try { scheduleInstall({platform: 'win32'}, setup); } finally { if (opts === undefined) delete process.env.NODE_OPTIONS; else process.env.NODE_OPTIONS = opts; }
     } else if (process.platform === 'darwin') {
       const app = path.join(nuevo, 'Arkon.app'); fs.mkdirSync(app, {recursive: true}); fs.writeFileSync(path.join(app, 'v'), 'nueva');
       const bundle = path.join(tmp, 'Aplicaciones', 'Arkon.app'); fs.mkdirSync(bundle, {recursive: true}); fs.writeFileSync(path.join(bundle, 'v'), 'vieja');
@@ -126,6 +130,6 @@ test('actualizador: espera a que se cierre el editor e instala, también con ace
     await new Promise(r => setTimeout(r, 1000));
     assert.equal(listo(), false, 'no instala con el editor abierto');
     for (let i = 0; i < 60 && !listo(); i++) await new Promise(r => setTimeout(r, 500));
-    assert.equal(listo(), true, 'instala al cerrarse. Archivos: ' + fs.readdirSync(tmp).concat(fs.readdirSync(dir)).join(', '));
+    assert.equal(listo(), true, 'instala al cerrarse. Archivos: ' + fs.readdirSync(tmp).join(', '));
   } finally { if (old === undefined) delete process.env.VSCODE_PID; else process.env.VSCODE_PID = old; }
 });

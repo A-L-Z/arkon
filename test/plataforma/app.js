@@ -52,6 +52,7 @@ const until = async (f, ms) => { const end = Date.now() + ms; while (Date.now() 
 const isOpen = port => new Promise(res => { const c = require('net').connect(port, '127.0.0.1'); c.once('connect', () => { c.destroy(); res(true); }); c.once('error', () => res(false)); });
 /** Escribe en el chat de Arkon y pulsa Enter. */
 async function chat(text) {
+  for (const f of page.frames()) { try { const v = f.locator('button[data-view=chat]:visible, [title="Volver al chat"]:visible, [title="Back to chat"]:visible').first(); if (await v.count()) await v.click({timeout: 1000}); } catch {} }
   for (const f of page.frames()) { try { const t = f.locator('#composer textarea').first(); if (await t.count() && await t.isVisible()) { await t.fill(text); await t.press('Enter'); return true; } } catch {} }
   return false;
 }
@@ -92,6 +93,8 @@ async function browserStep(name) {
     log('OK la app abre'); await shot('al-abrir');
     log('avisos al abrir:', await toasts());
 
+    const SOLO_TAREA = !!process.env.ARKON_APP_SOLO_TAREA; // para repetir solo la parte 3 y 4
+    if (!SOLO_TAREA) {
     // 1) Inicio → botón de GitHub
     await command('Arkon: Home'); await shot('inicio');
     let b = await waitButton(/GitHub CLI|Sign in with GitHub|Iniciar sesión con GitHub/, 8000);
@@ -109,6 +112,7 @@ async function browserStep(name) {
       await b.click(); await sleep(4000); await shot('con-el-editor'); log('avisos:', await toasts());
       log('texto nuevo:', (await allText()).split('\n').filter(l => l.trim() && !before.includes(l)).slice(0, 12));
       const ok2 = await browserStep('panel'); log(ok2 ? 'OK desde el panel aparece el código de GitHub' : 'FALLA desde el panel no aparece el código ni se abre el navegador');
+    }
     }
 
     // 3) Pedir un cambio en el chat: Codex lo hace y el resultado aparece

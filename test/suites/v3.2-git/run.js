@@ -15,7 +15,7 @@ const R=f=>{try{return fs.readFileSync(f,'utf8')}catch{return ''}};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const PROJ=process.env.PROJ;
 (async()=>{
- await p.handle({type:'ready'});await wait(1500);
+ await p.handle({type:'ready'});for(let i=0;i<100&&!lastOf('setup');i++)await wait(100);
  // 1. Asistente de primera vez
  const su=lastOf('setup');const checks=last().setup&&last().setup.checks||[];
  ok(su && su.status==='open','asistente aparece la primera vez: '+(su&&su.text));

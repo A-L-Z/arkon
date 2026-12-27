@@ -1,13 +1,17 @@
 name: Mac y Windows
-# Pruebas en equipos reales de Mac y Windows: el código y la app ya publicada.
+# Las mismas pruebas en equipos reales de Windows, Mac con chip M y Arch Linux (la base de Omarchy),
+# y la app instalada en cada uno con el código de esta rama dentro.
+# release.yml lo usa como candado: si algo falla en un sistema, la versión no se publica.
 on:
   workflow_dispatch:
+  workflow_call:
   push:
-    branches: ['test/mac-windows', 'fix/adjuntos-sin-programas']
+    branches-ignore: [main]
 permissions:
   contents: read
 concurrency:
-  group: plataformas-${{ github.run_id }}
+  group: plataformas-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   codigo:
     name: Código · ${{ matrix.os }}
@@ -62,14 +66,13 @@ jobs:
       - run: node --test test/plataforma/plataforma.test.js test/plataforma/adjuntos.test.js
       - run: npm test
   app:
-    name: App ${{ matrix.version }} · ${{ matrix.os }}
+    name: App instalada · ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, macos-latest]
-        version: [publicada, corregida]
     defaults: {run: {shell: bash}}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -97,16 +100,35 @@ jobs:
           ls /Applications/Arkon.app/Contents/MacOS
           echo "APP=$(ls -d /Applications/Arkon.app/Contents/MacOS/* | head -1)" >> "$GITHUB_ENV"
       - name: Poner el código de esta rama dentro de la app
-        if: matrix.version == 'corregida'
         run: |
           EXT=$(find "$(dirname "$APP")/.." -type d -path '*extensions/arkon' -not -path '*/node_modules/*' 2>/dev/null | head -1)
           echo "extensión: $EXT"; test -n "$EXT"
           cp -R extension.js src lib media i18n "$EXT/"
-      - name: Abrir y probar GitHub
+      - name: Usarla (GitHub, una tarea y un servidor)
         run: node test/plataforma/app.js "$APP" resultados
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: app-${{ matrix.version }}-${{ matrix.os }}
+          name: app-${{ matrix.os }}
           path: resultados
           retention-days: 7
+  app-arch:
+    name: App instalada · Arch Linux (Omarchy)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 20
+    steps:
+      - run: pacman -Syu --noconfirm git nodejs npm gtk3 nss alsa-lib libxss libsecret xorg-server-xvfb ttf-dejavu
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: npm install --no-save --no-package-lock playwright-core@1
+      - name: Instalar y poner el código de esta rama dentro de la app
+        run: |
+          curl -sSfL -o arkon.tar.gz https://github.com/A-L-Z/arkon-editor/releases/latest/download/Arkon-Linux-x64.tar.gz
+          mkdir -p /opt/arkon && tar xzf arkon.tar.gz -C /opt/arkon
+          EXT=$(find /opt/arkon -type d -path '*extensions/arkon' -not -path '*/node_modules/*' | head -1)
+          echo "extensión: $EXT"; test -n "$EXT"
+          cp -R extension.js src lib media i18n "$EXT/"
+          # En el contenedor se ejecuta como root, donde Chromium exige apagar su sandbox
+          printf '#!/bin/sh\nexec /opt/arkon/arkon --no-sandbox --disable-gpu "$@"\n' > /opt/arkon.sh && chmod +x /opt/arkon.sh
+      - name: Usarla (GitHub, una tarea y un servidor)
+        run: xvfb-run -a -s "-screen 0 1280x900x24" node test/plataforma/app.js /opt/arkon.sh resultados

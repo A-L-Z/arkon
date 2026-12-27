@@ -3,6 +3,7 @@ name: Publicar versión
 # Empaqueta la extensión y la publica en Releases con el .vsix listo para instalar.
 # Se ejecuta solo cuando cambia package.json (nueva versión) y también a mano:
 # Actions › Publicar versión › Run workflow (o: gh workflow run release.yml).
+# Antes de publicar, todo se prueba en Windows, Mac y Arch Linux; si algo falla en uno, no se publica.
 # Usa la versión de package.json y su entrada de CHANGELOG.md. Si esa versión ya está publicada, no hace nada.
 on:
   workflow_dispatch:
@@ -14,8 +15,10 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  version:
     runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: ¿Versión ya publicada?
@@ -29,23 +32,29 @@ jobs:
             echo "La versión $VERSION ya está publicada; no hay nada que hacer."
             echo "skip=yes" >> "$GITHUB_OUTPUT"
           fi
+  # Candado: Windows, Mac y Arch Linux (Omarchy) tienen que pasar. Si uno falla, no se publica.
+  sistemas:
+    needs: version
+    if: needs.version.outputs.skip != 'yes'
+    uses: ./.github/workflows/plataformas.yml
+    permissions:
+      contents: read
+  release:
+    needs: [version, sistemas]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: steps.check.outputs.skip != 'yes'
         with:
           node-version: 22
       - name: Programas que usa Arkon
-        if: steps.check.outputs.skip != 'yes'
         run: sudo apt-get update -y && sudo apt-get install -y poppler-utils unzip lsof zip
-      - if: steps.check.outputs.skip != 'yes'
-        run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
+      - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
       - name: Pruebas
-        if: steps.check.outputs.skip != 'yes'
         run: npm test
       - name: Empaquetar
-        if: steps.check.outputs.skip != 'yes'
         run: npm run package
       - name: Publicar en Releases
-        if: steps.check.outputs.skip != 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

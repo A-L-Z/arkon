@@ -71,3 +71,16 @@ test('servidores: netstat de Windows en cualquier idioma y servidores que solo e
   const listening = await new Promise(r => { srv.once('error', () => r(false)); srv.listen(0, '::1', () => r(true)); });
   if (listening) { assert.equal(await servers.isOpen(srv.address().port), true); srv.close(); }
 });
+
+test('git: espera si otro programa tiene bloqueado el repositorio', async () => {
+  const {exec, samePath} = require('../../lib/util');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arkon-lock-'));
+  await exec('git', ['init', '-q'], dir);
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'a');
+  const lock = path.join(dir, '.git', 'index.lock');
+  fs.writeFileSync(lock, ''); setTimeout(() => fs.unlinkSync(lock), 400);
+  await exec('git', ['add', '-A'], dir);
+  assert.match((await exec('git', ['status', '--porcelain'], dir)).stdout, /^A {2}a\.txt/);
+  assert.equal(samePath((await exec('git', ['rev-parse', '--show-toplevel'], dir)).stdout.trim(), fs.realpathSync.native(dir)), true);
+  fs.rmSync(dir, {recursive: true, force: true});
+});

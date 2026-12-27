@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-latest, ubuntu-latest]
+        os: [windows-2022, ubuntu-latest] # en Mac corre junto con los escenarios: esos equipos escasean
     defaults: {run: {shell: bash}}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -53,6 +53,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: {node-version: 22}
       - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
+      - name: Programas de verdad y pruebas unitarias (Mac)
+        if: runner.os == 'macOS'
+        run: node --test test/plataforma/plataforma.test.js test/plataforma/adjuntos.test.js test/plataforma/ojos.test.js $(ls test/unit/*.test.js)
       - run: npm test -- ${{ matrix.parte }}
   arch:
     name: Todo · Arch Linux (Omarchy)

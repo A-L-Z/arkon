@@ -86,9 +86,12 @@ function scheduleInstall(plan, file) {
   const tmp = path.dirname(file);
   if (plan.platform === 'win32') {
     const script = path.join(tmp, 'instalar.cmd');
-    // UTF-8 (chcp 65001): la carpeta temporal lleva tu nombre de usuario, que puede tener acentos
-    fs.writeFileSync(script, '@echo off\r\nchcp 65001 >nul\r\n:esperar\r\ntasklist /FI "PID eq ' + pid + '" | find "' + pid + '" >nul && (ping -n 2 127.0.0.1 >nul & goto esperar)\r\n"' + file + '" /SILENT /MERGETASKS=runcode\r\n');
-    spawn('cmd.exe', ['/d', '/c', script], {detached: true, stdio: 'ignore', windowsHide: true}).unref();
+    // El script solo lleva ASCII: la ruta del instalador, que incluye tu nombre de usuario y puede tener acentos,
+    // va en una variable. Los programas llevan su ruta completa porque Git también instala un «find».
+    fs.writeFileSync(script, ['@echo off', 'set "SYS=%SystemRoot%\\System32"', ':esperar',
+      '"%SYS%\\tasklist.exe" /NH /FI "PID eq ' + pid + '" | "%SYS%\\find.exe" "' + pid + '" >nul', 'if errorlevel 1 goto instalar',
+      '"%SYS%\\ping.exe" -n 2 127.0.0.1 >nul', 'goto esperar', ':instalar', '"%ARKON_INSTALADOR%" /SILENT /MERGETASKS=runcode', ''].join('\r\n'));
+    spawn('cmd.exe', ['/d', '/c', script], {detached: true, stdio: 'ignore', windowsHide: true, env: {...process.env, ARKON_INSTALADOR: file}}).unref();
     return;
   }
   const q = s => "'" + String(s).replace(/'/g, "'\\''") + "'";

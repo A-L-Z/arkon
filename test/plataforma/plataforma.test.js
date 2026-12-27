@@ -126,6 +126,6 @@ test('actualizador: espera a que se cierre el editor e instala, también con ace
     await new Promise(r => setTimeout(r, 1000));
     assert.equal(listo(), false, 'no instala con el editor abierto');
     for (let i = 0; i < 60 && !listo(); i++) await new Promise(r => setTimeout(r, 500));
-    assert.equal(listo(), true, 'instala al cerrarse');
+    assert.equal(listo(), true, 'instala al cerrarse. Archivos: ' + fs.readdirSync(tmp).concat(fs.readdirSync(dir)).join(', '));
   } finally { if (old === undefined) delete process.env.VSCODE_PID; else process.env.VSCODE_PID = old; }
 });

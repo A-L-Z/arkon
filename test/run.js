@@ -14,7 +14,9 @@ const ROOT = process.env.ARKON_ROOT ? path.resolve(process.env.ARKON_ROOT) : pat
 const SUITES = path.join(__dirname, 'suites');
 const filter = process.argv[2] || '';
 const isWin = process.platform === 'win32';
-if (isWin) { console.error('Las pruebas usan bash y CLIs falsos en shell: ejecútalas en Linux, macOS o WSL.'); process.exit(1); }
+const win = isWin ? require('./windows') : null;
+const BASH = win ? win.BASH : 'bash';
+if (win) Object.assign(process.env, win.env());
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -37,15 +39,17 @@ for (const suite of fs.readdirSync(SUITES).sort()) {
   const files = fs.readdirSync(dir).filter(f => f.endsWith('.js')).sort();
   const wanted = files.filter(f => !filter || suite.includes(filter) || f.includes(filter));
   if (!wanted.length) continue;
+  const made = win ? win.shims(path.join(dir, 'bin')) : [];
   for (const file of wanted) {
     // Cada archivo empieza desde un proyecto limpio.
-    const setup = spawnSync('bash', ['setup.sh'], {cwd: dir, encoding: 'utf8'});
+    const setup = spawnSync(BASH, ['setup.sh'], {cwd: dir, encoding: 'utf8'});
     if (setup.status !== 0) { fail++; failures.push(`${suite}/${file}: setup.sh falló\n${setup.stderr}`); continue; }
     const env = {ARKON_NO_MOTOR: '1', ...process.env, ARKON_ROOT: ROOT, PROJ: path.join(dir, 'proj'), PATH: path.join(dir, 'bin') + path.delimiter + process.env.PATH};
     if (fs.existsSync(path.join(dir, 'home'))) env.HOME = path.join(dir, 'home');
+    if (win) { env.USERPROFILE = env.HOME || process.env.USERPROFILE; env.HOME = env.USERPROFILE; env.ARKON_TEST_PRELOAD = '1'; for (const k of Object.keys(env)) if (k !== 'PATH' && k.toUpperCase() === 'PATH') delete env[k]; }
     const t0 = Date.now();
     const runOnce = () => {
-      const r = spawnSync(process.execPath, [file], {cwd: dir, env, encoding: 'utf8', timeout: 300000});
+      const r = spawnSync(process.execPath, [...(win ? ['--require', path.join(__dirname, 'windows.js')] : []), file], {cwd: dir, env, encoding: 'utf8', timeout: 300000});
       const out = (r.stdout || '') + (r.stderr || '');
       return {r, out, p: (out.match(/^PASS /gm) || []).length, f: (out.match(/^FAIL /gm) || []).length};
     };
@@ -53,7 +57,7 @@ for (const suite of fs.readdirSync(SUITES).sort()) {
     if (res.f || res.r.status !== 0) {
       // Un fallo puede ser por lentitud de la máquina: se repite una vez desde un proyecto limpio.
       const firstFails = res.out.split('\n').filter(l => l.startsWith('FAIL ')).map(l => l.slice(5));
-      spawnSync('bash', ['setup.sh'], {cwd: dir, encoding: 'utf8'});
+      spawnSync(BASH, ['setup.sh'], {cwd: dir, encoding: 'utf8'});
       const again = runOnce();
       if (!again.f && again.r.status === 0) {
         console.log(`  ⚠ ${suite}/${file}: falló al primer intento y pasó al segundo (inestable): ${firstFails.join('; ') || 'sin detalle'}`);
@@ -68,6 +72,7 @@ for (const suite of fs.readdirSync(SUITES).sort()) {
     console.log(`${f || broken || p === 0 ? '✗' : '✓'} ${suite}/${file}  ${p} ok${f ? ', ' + f + ' fallaron' : ''}  (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
   }
   // Limpia lo que genera setup.sh para no dejar basura en el repositorio.
+  for (const f of made) fs.rmSync(f, {force: true});
   for (const junk of ['proj', 'remote.git', 'home']) fs.rmSync(path.join(dir, junk), {recursive: true, force: true});
 }
 

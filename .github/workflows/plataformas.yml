@@ -3,7 +3,7 @@ name: Mac y Windows
 on:
   workflow_dispatch:
   push:
-    branches: ['test/mac-windows']
+    branches: ['test/mac-windows', 'fix/adjuntos-sin-programas']
 permissions:
   contents: read
 concurrency:
@@ -24,22 +24,36 @@ jobs:
         with: {node-version: 22}
       - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
       - name: Programas de verdad (git, gh, argumentos)
-        run: node --test test/plataforma/plataforma.test.js
+        run: node --test test/plataforma/plataforma.test.js test/plataforma/adjuntos.test.js
       - name: Pruebas unitarias
         if: always()
         run: node --test $(ls test/unit/*.test.js)
-  escenarios-mac:
-    name: Escenarios · Mac
-    runs-on: macos-latest
-    timeout-minutes: 20
+  escenarios:
+    name: Escenarios · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-latest]
+    defaults: {run: {shell: bash}}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: {node-version: 22}
       - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
-      # pdftotext no viene en Mac: sin él Arkon no lee los PDF adjuntos
-      - run: brew install poppler
       - run: npm test -- v3
+  arch:
+    name: Todo · Arch Linux (Omarchy)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 25
+    steps:
+      - run: pacman -Syu --noconfirm git nodejs npm chromium github-cli
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
+      - run: node --test test/plataforma/plataforma.test.js test/plataforma/adjuntos.test.js
+      - run: npm test
   app:
     name: App ${{ matrix.version }} · ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

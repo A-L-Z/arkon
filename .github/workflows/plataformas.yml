@@ -28,7 +28,9 @@ jobs:
         with: {node-version: 22}
       - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
       - name: Programas de verdad (git, gh, argumentos)
-        run: node --test test/plataforma/plataforma.test.js test/plataforma/adjuntos.test.js
+        run: node --test test/plataforma/plataforma.test.js test/plataforma/adjuntos.test.js test/plataforma/ojos.test.js
+      - run: node test/plataforma/diag.js # temporal
+        if: always() && runner.os == 'Windows'
       - name: Pruebas unitarias
         if: always()
         run: node --test $(ls test/unit/*.test.js)
@@ -63,7 +65,7 @@ jobs:
       - run: pacman -Syu --noconfirm git nodejs npm chromium github-cli python
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
-      - run: node --test test/plataforma/plataforma.test.js test/plataforma/adjuntos.test.js
+      - run: node --test test/plataforma/plataforma.test.js test/plataforma/adjuntos.test.js test/plataforma/ojos.test.js
       - run: npm test
   app:
     name: App instalada · ${{ matrix.os }}

@@ -74,7 +74,7 @@ process.env.PATH=TB+path.delimiter+process.env.PATH;
   ok(c3.tools.every(t=>t.status==='missing'),'sin las herramientas instaladas, las marca como no instaladas');
   ok(c3.findings.some(f=>f.source==='Arkon'||!f.source)||c3.total>=0,'y sigue revisando con las reglas de Arkon');
   await p.handle({type:'securityInstall',tool:'gitleaks'});
-  ok(terms.length===1&&/gitleaks/.test(terms[0].sent[0][0])&&terms[0].sent[0][1]===false,'«Instalar» escribe el comando en una terminal sin ejecutarlo');
+  ok(terms.length===1&&/gitleaks/i.test(terms[0].sent[0][0])&&terms[0].sent[0][1]===false,'«Instalar» escribe el comando en una terminal sin ejecutarlo');
   // Modo privado: nada sale a internet
   vscode._conf.privateMode=true;
   fs.rmSync(TB,{recursive:true,force:true});fs.renameSync(TB+'-off',TB);

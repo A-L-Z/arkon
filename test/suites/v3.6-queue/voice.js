@@ -12,7 +12,7 @@ const STORE='/tmp/t7-voice-store';fs.rmSync(STORE,{recursive:true,force:true});
 const ext=require(process.env.ARKON_ROOT+'/extension.js');
 const voice=require(process.env.ARKON_ROOT+'/lib/voice.js');
 // En Windows el programa incluido es un .exe; el falso es un .cmd
-if(process.platform==='win32')voice.findWhisper=()=>path.join(__dirname,'bin','whisper-cli.cmd');
+if(process.platform==='win32')voice.findWhisper=()=>fs.existsSync(path.join(__dirname,'bin','whisper-cli'))?path.join(__dirname,'bin','whisper-cli.cmd'):null;
 const gs={'arkon.setupShown':true};const ctx={subscriptions:[],workspaceState:{get:(k,d)=>d,update:async()=>{}},globalState:{get:(k,d)=>k in gs?gs[k]:d,update:async(k,v)=>{gs[k]=v}},globalStorageUri:{fsPath:STORE},extensionUri:vscode.Uri.file(process.env.ARKON_ROOT+'')};
 let p;vscode.window.registerWebviewViewProvider=(id,x)=>{p=x;return{dispose(){}}};ext.activate(ctx);
 const sent=[];p.resolveWebviewView({visible:true,webview:{cspSource:'x',asWebviewUri:u=>({toString:()=>'x'}),options:{},html:'',postMessage:m=>{sent.push(m);return Promise.resolve(true)},onDidReceiveMessage:()=>({dispose(){}})},onDidChangeVisibility:()=>({dispose(){}}),onDidDispose:()=>({dispose(){}})});

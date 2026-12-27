@@ -4,7 +4,7 @@
 - **Windows, programas instalados:** Arkon encuentra Claude, Codex, Node, Git, GitHub CLI y Ollama aunque Windows todavía no los tenga en su lista de rutas, y ve lo que acabas de instalar sin reiniciar el editor.
 - **Windows en español:** si falta un programa, Arkon lo reconoce y te dice cómo instalarlo, en vez de mostrar un error suelto o darlo por instalado.
 - **Windows, tareas en paralelo:** al terminar una, las dependencias de tu proyecto (`node_modules`) quedan intactas.
-- **Windows, actualizar Arkon:** funciona aunque tu nombre de usuario tenga acentos.
+- **Windows, actualizar Arkon:** el botón Actualizar no llegaba a instalar en las pruebas; ahora espera a que se cierren el editor y su motor, e instala, también si tu nombre de usuario tiene acentos. Para pasar a esta versión en Windows, descarga el instalador a mano una vez.
 - **Git en español:** los errores se explican igual aunque tu sistema no esté en inglés.
 - **Mac:** los proyectos de Django arrancan con `python3`, y los ojos encuentran navegadores instalados solo para tu usuario.
 - **Mac y Linux:** con varias versiones de Node en nvm, se usa la más nueva.

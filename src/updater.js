@@ -86,7 +86,8 @@ function scheduleInstall(plan, file) {
   const tmp = path.dirname(file);
   if (plan.platform === 'win32') {
     const script = path.join(tmp, 'instalar.cmd');
-    fs.writeFileSync(script, '@echo off\r\n:esperar\r\ntasklist /FI "PID eq ' + pid + '" | find "' + pid + '" >nul && (timeout /t 1 /nobreak >nul & goto esperar)\r\n"' + file + '" /SILENT /MERGETASKS=runcode\r\n');
+    // UTF-8 (chcp 65001): la carpeta temporal lleva tu nombre de usuario, que puede tener acentos
+    fs.writeFileSync(script, '@echo off\r\nchcp 65001 >nul\r\n:esperar\r\ntasklist /FI "PID eq ' + pid + '" | find "' + pid + '" >nul && (ping -n 2 127.0.0.1 >nul & goto esperar)\r\n"' + file + '" /SILENT /MERGETASKS=runcode\r\n');
     spawn('cmd.exe', ['/d', '/c', script], {detached: true, stdio: 'ignore', windowsHide: true}).unref();
     return;
   }
@@ -160,4 +161,4 @@ function activateUpdater(context) {
   context.subscriptions.push({dispose: () => clearTimeout(timer)});
 }
 
-module.exports = {activateUpdater, check, editorInfo, editorInstallPlan, linuxPackageKind, installPackage, DONATE_URL};
+module.exports = {scheduleInstall, activateUpdater, check, editorInfo, editorInstallPlan, linuxPackageKind, installPackage, DONATE_URL};

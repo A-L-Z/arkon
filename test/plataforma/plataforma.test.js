@@ -63,3 +63,69 @@ test('Windows: cmd /c ejecuta la línea completa, con comillas incluidas', {skip
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /\["hola mundo"\]listo/);
 });
+
+test('un programa que no está instalado da ENOENT en todos los sistemas', async () => {
+  await assert.rejects(runProcess('arkon-no-existe', ['--version']), {code: 'ENOENT'});
+});
+
+test('Windows: el PATH siempre se lee como PATH, aunque el sistema lo llame Path', () => {
+  const {buildEnv} = require('../../lib/util');
+  const env = buildEnv();
+  assert.ok(env.PATH.length > 0);
+  assert.equal(Object.keys(env).filter(k => k.toUpperCase() === 'PATH').length, 1);
+});
+
+test('tarea en paralelo: aplica los cambios y al borrar la copia no toca tus dependencias', async () => {
+  const wt = require('../../lib/worktree');
+  const home = path.join(tmp, 'casa'), dir = path.join(tmp, 'proyecto paralelo');
+  fs.mkdirSync(home); fs.mkdirSync(path.join(dir, 'node_modules', 'paquete'), {recursive: true});
+  const old = process.env.ARKON_HOME_OVERRIDE; process.env.ARKON_HOME_OVERRIDE = home;
+  try {
+    const dep = path.join(dir, 'node_modules', 'paquete', 'index.js');
+    const eol = isWin ? '\r\n' : '\n';
+    fs.writeFileSync(dep, 'module.exports = 1;\n'); fs.writeFileSync(path.join(dir, '.gitignore'), 'node_modules\n');
+    fs.writeFileSync(path.join(dir, 'app.js'), ['uno', 'dos', 'tres', ''].join(eol));
+    const g = (...a) => execFileSync('git', a, {cwd: dir, stdio: 'pipe'});
+    g('init', '-q', '-b', 'main'); g('config', 'core.autocrlf', String(isWin)); g('add', '-A'); g('-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-qm', 'inicio');
+    const c = await wt.create(dir, 'prueba');
+    assert.ok(fs.existsSync(path.join(c.dir, 'node_modules', 'paquete', 'index.js')), 'la copia usa las dependencias del proyecto');
+    fs.writeFileSync(path.join(c.dir, 'app.js'), ['uno', 'DOS', 'tres', ''].join(eol));
+    const r = await wt.apply(c.top, c.dir, c.base);
+    assert.equal(r.applied, true, r.error);
+    assert.equal(fs.readFileSync(path.join(dir, 'app.js'), 'utf8').replace(/\r/g, ''), 'uno\nDOS\ntres\n');
+    await wt.remove(c.top, c.dir, c.branch);
+    assert.ok(!fs.existsSync(c.dir), 'la copia se borró');
+    assert.ok(fs.existsSync(dep), 'node_modules del proyecto sigue completo');
+  } finally { if (old === undefined) delete process.env.ARKON_HOME_OVERRIDE; else process.env.ARKON_HOME_OVERRIDE = old; }
+});
+
+test('actualizador: espera a que se cierre el editor e instala, también con acentos en la ruta', async () => {
+  const {scheduleInstall} = require('../../src/updater');
+  const dir = path.join(tmp, 'José Ñandú'); fs.mkdirSync(dir);
+  const marca = path.join(tmp, 'instalado.txt');
+  const editor = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(()=>{},3000)'], {stdio: 'ignore'});
+  const old = process.env.VSCODE_PID; process.env.VSCODE_PID = String(editor.pid);
+  try {
+    const nuevo = path.join(tmp, 'version nueva');
+    if (isWin) {
+      const setup = path.join(dir, 'instalador.cmd');
+      fs.writeFileSync(setup, '@echo %* > "' + marca + '"\r\n');
+      scheduleInstall({platform: 'win32'}, setup);
+    } else if (process.platform === 'darwin') {
+      const app = path.join(nuevo, 'Arkon.app'); fs.mkdirSync(app, {recursive: true}); fs.writeFileSync(path.join(app, 'v'), 'nueva');
+      const bundle = path.join(tmp, 'Aplicaciones', 'Arkon.app'); fs.mkdirSync(bundle, {recursive: true}); fs.writeFileSync(path.join(bundle, 'v'), 'vieja');
+      execFileSync('ditto', ['-c', '-k', '--keepParent', app, path.join(dir, 'a.zip')]);
+      scheduleInstall({platform: 'darwin', bundle}, path.join(dir, 'a.zip'));
+    } else {
+      fs.mkdirSync(nuevo); fs.writeFileSync(path.join(nuevo, 'v'), 'nueva');
+      const dest = path.join(tmp, 'arkon-editor'); fs.mkdirSync(dest); fs.writeFileSync(path.join(dest, 'v'), 'vieja');
+      execFileSync('tar', ['-czf', path.join(dir, 'a.tar.gz'), '-C', nuevo, '.']);
+      scheduleInstall({platform: 'linux', dest, launch: '/bin/true'}, path.join(dir, 'a.tar.gz'));
+    }
+    const listo = () => { try { return isWin ? /SILENT/.test(fs.readFileSync(marca, 'utf8')) : fs.readFileSync(process.platform === 'darwin' ? path.join(tmp, 'Aplicaciones', 'Arkon.app', 'v') : path.join(tmp, 'arkon-editor', 'v'), 'utf8') === 'nueva'; } catch { return false; } };
+    await new Promise(r => setTimeout(r, 1000));
+    assert.equal(listo(), false, 'no instala con el editor abierto');
+    for (let i = 0; i < 60 && !listo(); i++) await new Promise(r => setTimeout(r, 500));
+    assert.equal(listo(), true, 'instala al cerrarse');
+  } finally { if (old === undefined) delete process.env.VSCODE_PID; else process.env.VSCODE_PID = old; }
+});

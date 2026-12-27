@@ -1,5 +1,14 @@
 # Historial de cambios
 
+## 6.4.4
+- **Windows, programas instalados:** Arkon encuentra Claude, Codex, Node, Git, GitHub CLI y Ollama aunque Windows todavía no los tenga en su lista de rutas, y ve lo que acabas de instalar sin reiniciar el editor.
+- **Windows en español:** si falta un programa, Arkon lo reconoce y te dice cómo instalarlo, en vez de mostrar un error suelto o darlo por instalado.
+- **Windows, tareas en paralelo:** al terminar una, las dependencias de tu proyecto (`node_modules`) quedan intactas.
+- **Windows, actualizar Arkon:** funciona aunque tu nombre de usuario tenga acentos.
+- **Git en español:** los errores se explican igual aunque tu sistema no esté en inglés.
+- **Mac:** los proyectos de Django arrancan con `python3`, y los ojos encuentran navegadores instalados solo para tu usuario.
+- **Mac y Linux:** con varias versiones de Node en nvm, se usa la más nueva.
+
 ## 6.4.3
 - **Lo mismo en Windows, Mac y Linux:** todas las pruebas de Arkon corren ahora en los tres, con la app instalada, y una versión no se publica si falla en alguno.
 - **PDF, Word, Excel y PowerPoint** se leen sin instalar nada más. Antes hacían falta programas que Windows y Mac no traen.

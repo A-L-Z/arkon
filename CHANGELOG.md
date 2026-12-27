@@ -1,5 +1,14 @@
 # Historial de cambios
 
+## 6.4.2
+- **Iniciar sesión con GitHub:** el botón del Inicio abre el navegador, sin instalar nada. Si algo falla, el aviso se ve en pantalla. Si ya tienes sesión en GitHub CLI, la usa.
+- **Windows:** Git, GitHub CLI y otros programas `.exe` recibían mal las órdenes y fallaban. Corregido.
+- **Mac y Windows:** los proyectos ya no salen repetidos en el Inicio.
+- **Mac:** si falta tu nombre o correo de Git, Arkon te los pide en lugar de guardar commits con un autor inventado.
+- **A la par con GitHub:** sube a GitHub un proyecto que solo está en tu computadora, ve si vas adelantado o atrasado, y trae o envía cambios desde el chat o el Inicio.
+- **Ojos:** captura la página en la que trabajó la IA, no siempre `index.html`.
+- Pruebas en equipos reales de Mac y Windows.
+
 ## 6.4.1
 - **Barra de arriba más limpia en el editor Arkon:** File, Edit, Selection, View… se juntan en un solo botón de menú (☰), como en Zed. Se aplica una vez; si prefieres el menú completo: Ajustes › `window.menuBarVisibility` › `classic`.
 - **El motor ya no se queda prendido sin razón:** al revisar las pruebas de un proyecto, el motor seguía contando esos procesos aunque ya hubieran terminado, y el proyecto aparecía en el Inicio como *En segundo plano · Listo* para siempre. Ahora se apaga solo cuando de verdad no tiene trabajo.

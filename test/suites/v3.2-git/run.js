@@ -38,7 +38,7 @@ const PROJ=process.env.PROJ;
  g=msgs().find(m=>m.id===g.id);
  ok(g.status==='done' && g.result.pushed,'identidad guardada y envío reintentado solo: '+g.text);
  ok(cp.execSync('git config --global user.email',{env:process.env}).toString().trim()==='alex@ejemplo.com','git config --global actualizado');
- const remoteLog=cp.execSync('git --git-dir='+__dirname+'/remote.git log --format=%s%n%b -1 arkon/boton-gris').toString();
+ const remoteLog=cp.execSync('git --git-dir=remote.git log --format=%s%n%b -1 arkon/boton-gris').toString();
  ok(remoteLog.includes('style') && remoteLog.includes('- src/app.js'),'commit con título y descripción en el remoto');
  // 3. Pull Request
  await p.handle({type:'createPR',msgId:g.id});

@@ -53,7 +53,7 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1};
  ok(fs.readFileSync('/tmp/t2_claude_args','utf8')===before,'no se gastaron tokens de Claude para git');
  await p.handle({type:'gitSubmit',msgId:g.id,message:'feat: login',newBranch:true,branch:g.suggestedBranch,push:true});
  const g2=p.msg(g.id);console.log('git:',g2.status,g2.text);
- const remoteLog=require('child_process').execSync('git --git-dir='+__dirname+'/remote.git log --oneline --all').toString();
+ const remoteLog=require('child_process').execSync('git --git-dir=remote.git log --oneline --all').toString();
  ok(g2.status==='done' && remoteLog.includes('feat: login'),'push al remoto: '+remoteLog.split('\n')[0]);
  // 5) direct + workspace access + undo
  await p.handle({type:'setFlow',value:'direct'});await p.handle({type:'setAccess',value:'network'});

@@ -58,7 +58,8 @@ const snap=()=>sent.filter(m=>m.type==='snapshot').pop();
  ok(/\[mcp_servers\.mio\]\ncommand = "node"\nargs = \["mio\.js"\]/.test(toml) && toml.startsWith('model = "gpt-5"'),'no toca la configuración propia de Codex');
  ok(/mcp add-json refs .*"url":"https:\/\/ejemplo\.dev\/mcp".* -s user/.test(R('/tmp/t7_claude_mcp')),'y se registra en Claude Code con su CLI');
  ok(fs.existsSync(path.join(HOME,'.codex/config.toml.arkon-respaldo')),'guarda una copia de la configuración original de Codex');
- ok((fs.statSync(path.join(HOME,'.arkon/mcp.json')).mode & 0o077)===0,'mcp.json de Arkon solo lo lee el usuario');
+ // Windows no usa permisos de Unix: la carpeta personal ya es solo del usuario
+ ok(process.platform==='win32'?fs.existsSync(path.join(HOME,'.arkon/mcp.json')):(fs.statSync(path.join(HOME,'.arkon/mcp.json')).mode & 0o077)===0,'mcp.json de Arkon solo lo lee el usuario');
  // Agregar uno del catálogo con token: el token no aparece en el panel
  vscode.window.showInputBox=async()=> 'ghp_SECRETO123';
  await p.handle({type:'connectorAdd',id:'github'});

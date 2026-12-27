@@ -44,7 +44,7 @@ const IMG=fs.readFileSync(__dirname+'/img.b64','utf8');
  ok(last().attachments.length===1,'formato no compatible rechazado');
  await p.handle({type:'task',text:'arregla el botón que se ve mal en esta captura'});
  const ca=lastBlock('/tmp/t5_codex_args','---');
- ok(/ -i \/tmp\/t5-store\/attachments\/[0-9a-f]{12}-error\.png /.test(ca),'Codex recibe la imagen con -i');
+ ok(/ -i \S*\/tmp\/t5-store\/attachments\/[0-9a-f]{12}-error\.png /.test(ca.replace(/\\/g,'/')),'Codex recibe la imagen con -i');
  ok(lastBlock('/tmp/t5_codex_in','=====').includes('IMÁGENES ADJUNTAS'),'el prompt de Codex menciona la imagen');
  const um=msgs().filter(m=>m.role==='user').pop();
  ok(um.images && um.images[0].uri.replace(/\\/g,'/').includes('/attachments/'),'la imagen queda en el mensaje del chat');
@@ -59,7 +59,7 @@ const IMG=fs.readFileSync(__dirname+'/img.b64','utf8');
  ok(lastBlock('/tmp/t5_claude_in','=====').includes('ARCHIVOS ADJUNTOS'),'el plan pide abrir la imagen');
  ok(/ -i /.test(lastBlock('/tmp/t5_codex_args','---')),'el ejecutor del plan también recibe la imagen');
  // 6. Agente personalizado
- vscode._conf.customAgents=[{name:'eco',command:'/bin/sh',args:['-c','echo "// eco" >> src/app.js; echo "**Hecho** por eco: $0" ','{prompt}']}];
+ vscode._conf.customAgents=[{name:'eco',command:process.env.ARKON_TEST_SH||'/bin/sh',args:['-c','echo "// eco" >> src/app.js; echo "**Hecho** por eco: $0" ','{prompt}']}];
  p.agentStatus={'custom:eco':true,grok:true};
  await p.handle({type:'acceptAll',msgId:lastOf('changes').id});
  await p.handle({type:'setSmallAgent',value:'custom:eco'});

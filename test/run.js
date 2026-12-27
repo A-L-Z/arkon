@@ -57,6 +57,8 @@ for (const suite of fs.readdirSync(SUITES).sort()) {
     if (res.f || res.r.status !== 0) {
       // Un fallo puede ser por lentitud de la máquina: se repite una vez desde un proyecto limpio.
       const firstFails = res.out.split('\n').filter(l => l.startsWith('FAIL ')).map(l => l.slice(5));
+      if (process.env.CI) console.log('::group::primer intento de ' + file + '\n' + res.out.slice(-14000) + '\n::endgroup::');
+      if (win) win.killLeftovers(t0);
       spawnSync(BASH, ['setup.sh'], {cwd: dir, encoding: 'utf8'});
       const again = runOnce();
       if (!again.f && again.r.status === 0) {
@@ -64,6 +66,7 @@ for (const suite of fs.readdirSync(SUITES).sort()) {
       }
       res = again;
     }
+    if (win) win.killLeftovers(t0);
     const {r, out, p, f} = res;
     pass += p; fail += f;
     const broken = r.status !== 0 && !f;

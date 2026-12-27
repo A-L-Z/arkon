@@ -26,9 +26,22 @@ function shims(dir) {
   return fs.readdirSync(dir).filter(n => !path.extname(n)).map(n => { shim(dir, n); return path.join(dir, n + '.cmd'); });
 }
 
+/**
+ * Cierra lo que una suite dejó corriendo (Windows no deja borrar una carpeta en uso) y dice qué era.
+ * Solo en CI: en una computadora personal podría cerrar programas que no son de la prueba.
+ */
+function killLeftovers(since) {
+  if (!process.env.CI) return;
+  const ps = `$s=[DateTimeOffset]::FromUnixTimeMilliseconds(${since}).LocalDateTime; Get-CimInstance Win32_Process | Where-Object { $_.CreationDate -ge $s -and $_.ProcessId -ne $PID -and $_.Name -match '^(node|bash|sh|cmd|git|chrome|msedge)\\.exe$' } | ForEach-Object { "$($_.ProcessId) $($_.CommandLine)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
+  const r = cp.spawnSync('powershell', ['-NoProfile', '-Command', ps], {encoding: 'utf8', timeout: 60000});
+  const list = (r.stdout || '').split(/\r?\n/).filter(l => l.trim());
+  if (list.length) console.log('  procesos que seguían abiertos:\n' + list.map(l => '    ' + l.slice(0, 200)).join('\n'));
+}
+
 if (module.parent == null || process.env.ARKON_TEST_PRELOAD) {
   const orig = cp.execSync;
   cp.execSync = (cmd, o = {}) => orig(cmd, {shell: BASH, ...o});
+  process.env.ARKON_TEST_SH = BASH;
   os.homedir = () => path.resolve(process.env.HOME || process.env.USERPROFILE);
 }
-module.exports = {BASH, env, shims, shim};
+module.exports = {killLeftovers, BASH, env, shims, shim};

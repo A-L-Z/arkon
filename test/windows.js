@@ -8,10 +8,14 @@ const path = require('path');
 const cp = require('child_process');
 
 const BASH = [process.env.ProgramFiles, process.env.ProgramW6432, 'C:\\Program Files'].filter(Boolean).map(d => path.join(d, 'Git', 'bin', 'bash.exe')).find(f => fs.existsSync(f)) || 'bash';
-// "/tmp" para Node es <unidad>:\tmp; con TEMP en esa carpeta, también lo es para Git Bash
+// "/tmp" para Node es <unidad>:\tmp. Git Bash fija su /tmp con el primer bash abierto en la sesión,
+// así que <unidad>:\tmp se enlaza a esa carpeta para que los dos lean y escriban en el mismo sitio.
 const TMP = path.resolve('/tmp');
 
-function env() { fs.mkdirSync(TMP, {recursive: true}); return {TEMP: TMP, TMP, TMPDIR: TMP}; }
+function env() {
+  if (!fs.existsSync(TMP)) fs.symlinkSync(cp.execFileSync(BASH, ['-c', 'cygpath -w /tmp'], {encoding: 'utf8'}).trim(), TMP, 'junction');
+  return {TEMP: TMP, TMP, TMPDIR: TMP};
+}
 
 function shim(dir, name) {
   fs.writeFileSync(path.join(dir, name + '.cmd'), '@if not exist "%~dp0' + name + '" exit /b 9009\r\n@"' + BASH + '" "%~dp0' + name + '" %*\r\n');

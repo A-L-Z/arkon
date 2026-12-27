@@ -25,7 +25,7 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1};
  const xargs=fs.readFileSync('/tmp/t2_codex_args','utf8');
  ok(xargs.includes('workspace-write') && !xargs.includes('danger-full-access') && !xargs.includes('network_access') && xargs.includes('--output-last-message'),'por defecto Codex trabaja protegido (solo proyecto, sin internet): '+xargs.trim());
  const xin=fs.readFileSync('/tmp/t2_codex_in','utf8');
- ok(xin.includes('/.arkon/skills/estilo-api/SKILL.md'),'codex recibe ruta de la skill elegida');
+ ok(xin.replace(/\\/g,'/').includes('/.arkon/skills/estilo-api/SKILL.md'),'codex recibe ruta de la skill elegida');
  const res=s.messages.find(m=>m.role==='result');ok(res&&res.text.startsWith('**Hecho**'),'resultado desde last-message');
  const ch=s.messages.find(m=>m.role==='changes');
  ok(ch && ch.files.length===3,'cambios: '+JSON.stringify(ch&&ch.files));
@@ -63,7 +63,7 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1};
  // En máquinas lentas la tarea puede quedar en cola tras la anterior: esperar a que Codex se ejecute
  for(let i=0;i<100 && !(fs.existsSync('/tmp/t2_codex_args') && fs.existsSync('/tmp/t2_codex_env'));i++) await new Promise(r=>setTimeout(r,100));
  const x2=fs.readFileSync('/tmp/t2_codex_args','utf8');
- ok(x2.includes('network_access=true') && fs.readFileSync('/tmp/t2_codex_env','utf8').includes('/arkon-npm-cache'),'modo red + caché npm en /tmp');
+ ok(x2.includes('network_access=true') && fs.readFileSync('/tmp/t2_codex_env','utf8').includes('arkon-npm-cache'),'modo red + caché npm en /tmp');
  await p.handle({type:'task',text:'deshaz'});
  ok(fs.readFileSync(path.join(process.env.PROJ,'src/app.js'),'utf8')==='cambiado manualmente\n','deshacer restaura el estado previo a Codex');
  // skills panel

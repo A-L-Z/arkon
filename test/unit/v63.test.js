@@ -62,3 +62,12 @@ test('siguiente edición: seguir un cambio de nombre y validar lo que propone la
   assert.strictEqual(ne.parse('{"linea": 2, "antes": "no existe", "despues": "x"}', L), null);
   assert.strictEqual(ne.parse('{"linea": 0}', L), null);
 });
+
+test('servidores: netstat de Windows en cualquier idioma y servidores que solo escuchan en IPv6', async () => {
+  const servers = require('../../lib/servers');
+  const out = '\r\n  TCP    0.0.0.0:135       0.0.0.0:0          LISTENING       996\r\n  TCP    127.0.0.1:49700   127.0.0.1:5000     ESTABLISHED     10\r\n  TCP    [::1]:5173        [::]:0             ESCUCHANDO      77\r\n';
+  assert.deepEqual([...servers.parseNetstat(out)], [135, 5173]);
+  const srv = require('net').createServer();
+  const listening = await new Promise(r => { srv.once('error', () => r(false)); srv.listen(0, '::1', () => r(true)); });
+  if (listening) { assert.equal(await servers.isOpen(srv.address().port), true); srv.close(); }
+});

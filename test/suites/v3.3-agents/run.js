@@ -16,7 +16,7 @@ const lastBlock=(f,sep)=>R(f).split(sep).filter(x=>x.trim()).pop()||'';
 const IMG=fs.readFileSync(__dirname+'/img.b64','utf8');
 (async()=>{
  await p.handle({type:'ready'});
- ok(roots && roots.some(r=>r.fsPath.endsWith('/attachments')),'el panel puede mostrar imágenes adjuntas');
+ ok(roots && roots.some(r=>/[\\/]attachments$/.test(r.fsPath)),'el panel puede mostrar imágenes adjuntas');
  // 1. Detección de agentes
  await p.handle({type:'detectAgents'});
  const ag=last().agents;
@@ -47,7 +47,7 @@ const IMG=fs.readFileSync(__dirname+'/img.b64','utf8');
  ok(/ -i \/tmp\/t5-store\/attachments\/[0-9a-f]{12}-error\.png /.test(ca),'Codex recibe la imagen con -i');
  ok(lastBlock('/tmp/t5_codex_in','=====').includes('IMÁGENES ADJUNTAS'),'el prompt de Codex menciona la imagen');
  const um=msgs().filter(m=>m.role==='user').pop();
- ok(um.images && um.images[0].uri.includes('/attachments/'),'la imagen queda en el mensaje del chat');
+ ok(um.images && um.images[0].uri.replace(/\\/g,'/').includes('/attachments/'),'la imagen queda en el mensaje del chat');
  ok(last().attachments.length===0,'el compositor se limpia tras enviar');
  ok(!msgs().slice(-6).some(m=>m.kind==='route'&&/Grok/.test(m.text)),'con imagen no se usa Grok (Codex la ve directamente)');
  // 5. Imagen + tarea grande → Claude con Read

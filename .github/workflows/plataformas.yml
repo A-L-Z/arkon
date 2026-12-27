@@ -29,8 +29,6 @@ jobs:
       - run: git config --global user.email ci@example.com && git config --global user.name CI && git config --global init.defaultBranch main
       - name: Programas de verdad (git, gh, argumentos)
         run: node --test test/plataforma/plataforma.test.js test/plataforma/adjuntos.test.js test/plataforma/ojos.test.js
-      - run: node test/plataforma/diag.js # temporal
-        if: always() && runner.os == 'Windows'
       - name: Pruebas unitarias
         if: always()
         run: node --test $(ls test/unit/*.test.js)

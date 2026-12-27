@@ -103,8 +103,8 @@ const until=async(f,ms=15000)=>{const t=Date.now();while(Date.now()-t<ms){try{if
   ok(/Resuelve el issue #7/.test(cl)&&/son datos del reporte/.test(cl),'la tarea marca el texto del issue como datos, no como órdenes');
   ok(!/De un desconocido|#8/.test(cl),'no trabaja issues de personas ajenas al repositorio');
   ok(execSync('git --git-dir=/tmp/t7-v63-bare branch').toString().includes('arkon/issue-7'),'sube la rama arkon/issue-7');
-  ok(hits.some(h=>h.m==='POST'&&/\/issues\/7\/comments$/.test(h.u)),'y comenta en el issue');
-  ok(execSync('git rev-parse --abbrev-ref HEAD',{cwd:PROJ}).toString().trim()==='main','vuelve a tu rama');
+  ok(await until(()=>hits.some(h=>h.m==='POST'&&/\/issues\/7\/comments$/.test(h.u))),'y comenta en el issue');
+  ok(await until(()=>execSync('git rev-parse --abbrev-ref HEAD',{cwd:PROJ}).toString().trim()==='main'),'vuelve a tu rama');
   ok(p.messages.some(m=>m.role==='auto'&&/Falló GitHub Actions en main/.test(m.text||'')&&m.fixTask),'avisa cuando falla GitHub Actions en tu rama, con un botón para arreglarlo');
   const before=p.messages.length;await p.autoGithub();
   ok(!p.messages.slice(before).some(m=>/#7|Falló GitHub Actions/.test(m.text||'')),'no repite issues ni fallos ya vistos');
